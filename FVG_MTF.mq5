@@ -59,7 +59,6 @@ input int    InpSignalExtend    = 24;    // Entry/SL/TP line length (entry bars)
 input int    InpMaxSignals      = 3;     // Signals to draw (latest N, 0 = none)
 input bool   InpPartial         = true;  // Close half at TP1 and move SL to entry
 input double InpTP1R            = 1.0;   // TP1 distance in R
-input int    InpSpreadPts       = -1;    // Spread cost in stats, points (-1 = broker spread now, 0 = off)
 
 input group "Strategy filters"
 input bool   InpUseSession  = true;      // Session filter (server time hours)
@@ -959,94 +958,10 @@ int OutcomeR(const int dir, const datetime sigTime, const double entry, const do
    return 0;
   }
 
-int Outcome(const int dir, const datetime sigTime, const double sl, const double tp, int &barsSince)
-  {
-   double R;
-   int k = FirstAtOrAfter(sigTime);
-   double entry = (k >= 0) ? g_e[k].close : 0;
-   return OutcomeR(dir, sigTime, entry, sl, tp, R, barsSince);
-  }
-
 int SigOutcome(const FVG &f, int &barsSince)
   {
    double R;
    return OutcomeR(f.dir, f.sigTime, f.entry, f.sl, f.tp, R, barsSince);
-  }
-
-//--- statistics. Row 0..3 = each confirmation alone (with filters),
-//--- row 4 = strategy (enabled confirmations + filters), row 5 = same without filters
-#define ST_ROWS 6
-int      g_stN[ST_ROWS], g_stW[ST_ROWS], g_stL[ST_ROWS], g_stBE[ST_ROWS];
-double   g_stR[ST_ROWS];
-datetime g_stFrom = 0;
-
-int SpreadPts()
-  {
-   if(InpSpreadPts < 0)
-      return (int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
-   return InpSpreadPts;
-  }
-
-void StatAdd(const int row, const FVG &f, const int mask, const bool useFilters)
-  {
-   if(useFilters && !f.aligned)
-      return;                              // trend filter (trend at FVG formation)
-   int fired, since;
-   datetime st, tt;
-   double e, s, p, R;
-   if(!FindSignal(f, mask, useFilters, fired, st, e, s, p, tt))
-      return;
-   int o = OutcomeR(f.dir, st, e, s, p, R, since);
-   if(o == 0)
-      return;                              // still open: not counted
-   double risk = MathAbs(e - s);
-   if(risk > 0)
-      R -= SpreadPts() * _Point / risk;    // spread paid once per trade, in R
-   g_stN[row]++;
-   g_stR[row] += R;
-   if(o == 1)  g_stW[row]++;
-   if(o == -1) g_stL[row]++;
-   if(o == 2)  g_stBE[row]++;
-  }
-
-void ComputeStats()
-  {
-   ArrayInitialize(g_stN, 0);
-   ArrayInitialize(g_stW, 0);
-   ArrayInitialize(g_stL, 0);
-   ArrayInitialize(g_stBE, 0);
-   ArrayInitialize(g_stR, 0);
-   g_stFrom = g_en > 0 ? g_e[g_en - 1].time : 0;
-   int en = EnabledMask();
-   for(int i = 0; i < g_nFvg; i++)
-     {
-      for(int t = 0; t < CF_COUNT; t++)
-         StatAdd(t, g_fvg[i], 1 << t, true);
-      StatAdd(4, g_fvg[i], en, true);
-      StatAdd(5, g_fvg[i], en, false);
-     }
-  }
-
-string StatLine(const string name, const int row)
-  {
-   string avg = g_stN[row] > 0 ? DoubleToString(g_stR[row] / g_stN[row], 2) : "-";
-   return name + ":  " + IntegerToString(g_stN[row]) + "  |  W " + IntegerToString(g_stW[row])
-          + "  L " + IntegerToString(g_stL[row]) + (InpPartial ? "  BE " + IntegerToString(g_stBE[row]) : "")
-          + "  |  " + (g_stR[row] >= 0 ? "+" : "") + DoubleToString(g_stR[row], 1) + "R  (" + T("میانگین ", "avg ") + avg + "R)";
-  }
-
-string FilterList()
-  {
-   string s = "";
-   if(InpOnlyAligned) s += T("روند ", "Trend ") + TfName(g_tfs[0]) + ", ";
-   if(InpUseSession)  s += T("ساعت ", "Hours ") + IntegerToString(InpSessStart) + "-" + IntegerToString(InpSessEnd) + ", ";
-   if(InpUseNews)     s += T("اخبار ", "News ") + InpNewsCurrency + " ±" + IntegerToString(InpNewsMins) + "m" + (g_newsOk ? "" : " (n/a)") + ", ";
-   if(InpUsePD)       s += T("ارزان/گران, ", "Discount/premium, ");
-   if(InpRequireCE)   s += "CE 50%, ";
-   if(InpMaxSLPts > 0) s += "SL<=" + IntegerToString(InpMaxSLPts) + "pts, ";
-   if(s == "")
-      return T("بدون فیلتر", "none");
-   return StringSubstr(s, 0, StringLen(s) - 2);
   }
 
 int LatestSignal()

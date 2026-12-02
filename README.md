@@ -76,3 +76,7 @@ For Persian text, install the [Vazirmatn](https://github.com/rastikerdar/vazirma
 ## Language
 
 The panel language is set with **Panel language** (Persian / English).
+
+## License
+
+[MIT](LICENSE)

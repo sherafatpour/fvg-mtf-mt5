@@ -84,6 +84,9 @@ input bool   InpPanelTrendOnly = true;  // Panel shows trends only
 input bool   InpSignalBox   = true;     // Top-right box when a confirmation fires
 input bool   InpShowStats   = true;     // Top-right stats per confirmation type
 input bool   InpRememberPos = true;     // Remember dragged panel positions
+input bool   InpShowTrendBox = true;    // Show trend panel (toggle with on-chart button)
+input bool   InpShowRightBox = true;    // Show signal/stats panel (toggle with on-chart button)
+input bool   InpShowButtons = true;     // On-chart buttons to show/hide the panels
 input bool   InpCandleTimer = true;     // Candle timer next to the live candle
 input color  InpTimerColor  = clrDodgerBlue; // Candle timer color
 input int    InpTimerFontSize = 11;     // Candle timer font size
@@ -305,6 +308,7 @@ int OnInit()
 
    IndicatorSetString(INDICATOR_SHORTNAME, "FVG MTF");
    LoadPositions();
+   LoadShowState();
    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);
    EventSetTimer(1);
    return INIT_SUCCEEDED;
@@ -1529,7 +1533,8 @@ void DrawPanel()
      }
 
    //--- layout
-   DrawBox("L", 0, lines, cols, n);
+   DrawBox("L", 0, lines, cols, g_showL ? n : 0);
+   DrawButtons();
    DrawRightBox();
   }
 
@@ -1542,6 +1547,53 @@ bool g_prevDown = false;
 string PosKey(const int b, const string xy)
   {
    return "FVGMTF_" + IntegerToString(ChartID()) + "_B" + IntegerToString(b) + xy;
+  }
+
+bool g_showL = true, g_showR = true;
+
+string ShowKey(const int b) { return "FVGMTF_" + IntegerToString(ChartID()) + "_SHOW" + IntegerToString(b); }
+
+void LoadShowState()
+  {
+   g_showL = InpShowTrendBox;
+   g_showR = InpShowRightBox;
+   if(!InpShowButtons)
+      return;                              // without buttons the inputs decide
+   if(GlobalVariableCheck(ShowKey(0))) g_showL = GlobalVariableGet(ShowKey(0)) != 0;
+   if(GlobalVariableCheck(ShowKey(1))) g_showR = GlobalVariableGet(ShowKey(1)) != 0;
+  }
+
+void DrawButton(const string nm, const int x, const string txt, const bool on)
+  {
+   if(ObjectFind(0, nm) < 0)
+     {
+      ObjectCreate(0, nm, OBJ_BUTTON, 0, 0, 0);
+      ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_LOWER);
+      ObjectSetInteger(0, nm, OBJPROP_XSIZE, 70);
+      ObjectSetInteger(0, nm, OBJPROP_YSIZE, 20);
+      ObjectSetInteger(0, nm, OBJPROP_BORDER_COLOR, clrDimGray);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, nm, OBJPROP_HIDDEN, true);
+     }
+   ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, x);
+   ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, 40);
+   ObjectSetString(0, nm, OBJPROP_TEXT, txt);
+   ObjectSetString(0, nm, OBJPROP_FONT, InpFont);
+   ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 8);
+   ObjectSetInteger(0, nm, OBJPROP_STATE, on);
+   ObjectSetInteger(0, nm, OBJPROP_BGCOLOR, on ? InpPanelBg : clrGainsboro);
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, on ? clrWhite : clrDimGray);
+  }
+
+void DrawButtons()
+  {
+   if(!InpShowButtons)
+     {
+      ObjectsDeleteAll(0, PFX + "BTN_");
+      return;
+     }
+   DrawButton(PFX + "BTN_L", 10, T("روند", "Trend"), g_showL);
+   DrawButton(PFX + "BTN_R", 86, T("سیگنال/آمار", "Signal/Stats"), g_showR);
   }
 
 void LoadPositions()
@@ -1643,6 +1695,15 @@ void DrawBox(const string id, const int b, string &lines[], color &cols[], const
 // mouse dragging of the boxes (press inside a box, move, release)
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
   {
+   if(id == CHARTEVENT_OBJECT_CLICK && (sparam == PFX + "BTN_L" || sparam == PFX + "BTN_R"))
+     {
+      int b = (sparam == PFX + "BTN_L") ? 0 : 1;
+      if(b == 0) g_showL = !g_showL; else g_showR = !g_showR;
+      GlobalVariableSet(ShowKey(b), b == 0 ? (g_showL ? 1 : 0) : (g_showR ? 1 : 0));
+      DrawPanel();
+      ChartRedraw();
+      return;
+     }
    if(id == CHARTEVENT_CHART_CHANGE)
      {
       DrawPanel();
@@ -1733,6 +1794,6 @@ void DrawRightBox()
               + (InpPartial ? "  |  TP1 " + DoubleToString(InpTP1R, 1) + "R + BE" : "")
               + T("  |  اسپرد ", "  |  spread ") + IntegerToString(SpreadPts()) + T(" پوینت، قطعی نیست", " pts, not proof"), clrSilver);
      }
-   DrawBox("R", 1, lines, cols, n);
+   DrawBox("R", 1, lines, cols, g_showR ? n : 0);
   }
 //+------------------------------------------------------------------+

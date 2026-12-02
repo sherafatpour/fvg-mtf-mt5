@@ -28,6 +28,7 @@ FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher
 - **Other display features:**
   - a candle countdown timer next to the live candle, with its own color, font and size
   - draggable panels that remember their position for each chart
+  - **Trend** and **Signal/Stats** buttons in the bottom-left corner to show or hide each panel
   - Persian or English panel text. Persian letters are shaped by the indicator itself, so they display correctly under Wine.
 - **Alerts:** popup, sound and push notifications when price enters an active FVG and when a confirmation fires.
 

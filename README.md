@@ -2,9 +2,9 @@
 
 [فارسی](README.fa.md)
 
-FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher timeframe and reads the trend on several timeframes. When price returns to an FVG, it looks for a rule-based confirmation on a lower timeframe. It also shows statistics for each confirmation type, measured on the chart's own history.
+FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher timeframe and reads the trend on several timeframes. When price returns to an FVG, it looks for a rule-based confirmation on a lower timeframe.
 
-> **It shows conditions only. It never opens, modifies or closes trades.** It is not financial advice, and the statistics are not a guarantee. Test it on a demo account before you rely on it.
+> **It shows conditions only. It never opens, modifies or closes trades.** It is not financial advice and does not guarantee results. Test it on a demo account before you rely on it.
 
 ## Features
 
@@ -23,12 +23,10 @@ FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher
   - discount/premium
   - price must reach the 50% line (CE)
   - maximum SL size
-- **Statistics box:** shows results for each confirmation type, for the full strategy with filters, and for the strategy without filters. It counts wins, losses, breakevens, net R and average R. Spread cost is included.
-- **Signal box:** appears when a confirmation fires. It shows which confirmation, BUY or SELL, Entry, SL, TP, the zone, and spread as a percent of risk.
 - **Other display features:**
   - a candle countdown timer next to the live candle, with its own color, font and size
-  - draggable panels that remember their position for each chart
-  - **Trend** and **Signal/Stats** buttons in the bottom-left corner to show or hide each panel
+  - a trend panel in the top-right corner that can be dragged and remembers its position for each chart
+  - a **Trend** button in the bottom-left corner to show or hide the trend panel
   - Persian or English panel text. Persian letters are shaped by the indicator itself, so they display correctly under Wine.
 - **Alerts:** popup, sound and push notifications when price enters an active FVG and when a confirmation fires.
 
@@ -49,13 +47,12 @@ For Persian text, install the [Vazirmatn](https://github.com/rastikerdar/vazirma
 | FVG | Lookback, min gap (×ATR), max drawn | 300, 0.2, 15 | Zone detection |
 | Entry | Confirm FVG / CHoCH / Engulfing / Hammer | all on | Which confirmations count |
 | Entry | R:R, SL buffer, TP1 partial, TP1 R | 2.0, 30 pts, on, 1.0 | Trade levels |
-| Entry | Spread cost in stats | −1 (broker spread) | Spread subtracted from each trade, in R |
 | Strategy filters | Session hours (server time) | 9–21 | Signals only inside these hours |
 | Strategy filters | News filter, minutes, currency | on, 30, USD | Skip signals near high-impact news |
 | Strategy filters | Discount/premium, range bars | on, 50 | Buy in the lower half of the range, sell in the upper half |
 | Strategy filters | Require CE 50% | off | Price must reach the FVG midline first |
 | Strategy filters | Max SL points | 0 (off) | Skip trades with a stop that is too wide |
-| Display | Trend-only panel, signal box, stats, language | on, on, on, English | What is shown |
+| Display | Show trend panel, on-chart button, language | on, on, English | What is shown |
 
 ## Strategy (version 1)
 
@@ -66,13 +63,6 @@ For Persian text, install the [Vazirmatn](https://github.com/rastikerdar/vazirma
 5. Place the SL beyond the far edge of the FVG. Close half at 1R and move the stop to entry. TP is at 2R.
 6. Risk 0.5–1% per trade. Stop for the day after two losses.
 7. Invalidation: an M5 candle closes through the FVG, or the H1 trend flips.
-
-## Notes on the statistics
-
-- They use only the history that is loaded. Raise **Bars to load on entry timeframe** and **FVG lookback** for a larger sample.
-- When SL and TP are both hit inside one bar, the SL is counted first.
-- Spread is included. Slippage and commission are not.
-- A small sample proves nothing. Treat the numbers as a way to compare settings, not as a forecast.
 
 ## Language
 

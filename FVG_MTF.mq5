@@ -81,12 +81,9 @@ input bool   InpAlertTouch = true;   // Alert when price enters an active FVG
 
 input group "Display"
 input bool   InpPanelTrendOnly = true;  // Panel shows trends only
-input bool   InpSignalBox   = true;     // Top-right box when a confirmation fires
-input bool   InpShowStats   = true;     // Top-right stats per confirmation type
 input bool   InpRememberPos = true;     // Remember dragged panel positions
 input bool   InpShowTrendBox = true;    // Show trend panel (toggle with on-chart button)
-input bool   InpShowRightBox = true;    // Show signal/stats panel (toggle with on-chart button)
-input bool   InpShowButtons = true;     // On-chart buttons to show/hide the panels
+input bool   InpShowButtons = true;     // On-chart button to show/hide the trend panel
 input bool   InpCandleTimer = true;     // Candle timer next to the live candle
 input color  InpTimerColor  = clrDodgerBlue; // Candle timer color
 input int    InpTimerFontSize = 11;     // Candle timer font size
@@ -1083,7 +1080,6 @@ bool FullUpdate()
       if(g_fvg[i].aligned)
          FindEntry(g_fvg[i]);
 
-   ComputeStats();
 
    DrawZones();
    CheckSignalAlert();
@@ -1535,7 +1531,7 @@ void DrawPanel()
    //--- layout
    DrawBox("L", 0, lines, cols, g_showL ? n : 0);
    DrawButtons();
-   DrawRightBox();
+   ObjectsDeleteAll(0, PFX + "PNL_R_");   // signal/stats box removed
   }
 
 //--- draggable boxes: 0 = left (trends), 1 = right (signal + stats)
@@ -1546,7 +1542,7 @@ bool g_prevDown = false;
 
 string PosKey(const int b, const string xy)
   {
-   return "FVGMTF_" + IntegerToString(ChartID()) + "_B" + IntegerToString(b) + xy;
+   return "FVGMTF_" + IntegerToString(ChartID()) + "_B" + IntegerToString(b) + "v2" + xy;
   }
 
 bool g_showL = true, g_showR = true;
@@ -1556,11 +1552,9 @@ string ShowKey(const int b) { return "FVGMTF_" + IntegerToString(ChartID()) + "_
 void LoadShowState()
   {
    g_showL = InpShowTrendBox;
-   g_showR = InpShowRightBox;
    if(!InpShowButtons)
       return;                              // without buttons the inputs decide
    if(GlobalVariableCheck(ShowKey(0))) g_showL = GlobalVariableGet(ShowKey(0)) != 0;
-   if(GlobalVariableCheck(ShowKey(1))) g_showR = GlobalVariableGet(ShowKey(1)) != 0;
   }
 
 void DrawButton(const string nm, const int x, const string txt, const bool on)
@@ -1593,7 +1587,6 @@ void DrawButtons()
       return;
      }
    DrawButton(PFX + "BTN_L", 10, T("روند", "Trend"), g_showL);
-   DrawButton(PFX + "BTN_R", 86, T("سیگنال/آمار", "Signal/Stats"), g_showR);
   }
 
 void LoadPositions()
@@ -1649,7 +1642,7 @@ void DrawBox(const string id, const int b, string &lines[], color &cols[], const
    if(g_moved[b])
      { x = g_bx[b]; y = g_by[b]; }
    else
-     { x = (b == 0) ? InpPanelX : cw - W - InpPanelX; y = InpPanelY; }
+     { x = cw - W - InpPanelX; y = InpPanelY; }
    x = MathMax(0, MathMin(x, cw - W));
    y = MathMax(0, MathMin(y, ch - H));
    g_bx[b] = x; g_by[b] = y; g_bw[b] = W; g_bh[b] = H; g_bvis[b] = true;
@@ -1747,53 +1740,4 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    g_prevDown = down;
   }
 
-// top-right: the confirmation that fired (while the signal is fresh) and stats per type
-void DrawRightBox()
-  {
-   string lines[];
-   color  cols[];
-   int    n = 0;
-   string eName = TfName(g_tfs[2]);
-   string fName = TfName(g_fvgTF);
-
-   if(InpSignalBox && g_ready)
-     {
-      int li = LatestSignal();
-      if(li >= 0)
-        {
-         FVG f = g_fvg[li];
-         int since = 0;
-         int o = SigOutcome(f, since);
-         if(o == 0 && since <= InpSignalExtend)
-           {
-            color c = f.dir == 1 ? InpBullColor : InpBearColor;
-            AddLine(lines, cols, n, (f.dir == 1 ? T("تأیید خرید (BUY)", "BUY confirmed") : T("تأیید فروش (SELL)", "SELL confirmed"))
-                    + "  |  " + _Symbol, c);
-            AddLine(lines, cols, n, T("تأیید: ", "Confirmation: ") + MaskNames(f.sigMask) + "  (" + eName + ")", InpPanelText);
-            AddLine(lines, cols, n, "Entry " + Px(f.entry) + "   SL " + Px(f.sl) + "   TP " + Px(f.tp), InpPanelText);
-            double rk = MathAbs(f.entry - f.sl);
-            if(rk > 0)
-               AddLine(lines, cols, n, T("اسپرد فعلی = ", "Spread now = ")
-                       + DoubleToString(100.0 * SymbolInfoInteger(_Symbol, SYMBOL_SPREAD) * _Point / rk, 0) + T("٪ ریسک", "% of risk"), clrSilver);
-            AddLine(lines, cols, n, T("ناحیه: FVG ", "Zone: FVG ") + fName + "  " + Px(f.bottom) + " - " + Px(f.top), InpPanelText);
-            AddLine(lines, cols, n, T("زمان: ", "Time: ") + TimeToString(f.sigTime, TIME_DATE | TIME_MINUTES), clrSilver);
-           }
-        }
-     }
-
-   if(InpShowStats && g_ready)
-     {
-      AddLine(lines, cols, n, T("آمار روی تاریخچه (معاملات بسته‌شده)", "Stats on loaded history (closed trades)"), clrGold);
-      AddLine(lines, cols, n, StatLine(T("استراتژی + فیلترها", "Strategy + filters"), 4), g_stR[4] >= 0 ? InpBullColor : InpBearColor);
-      AddLine(lines, cols, n, StatLine(T("بدون فیلتر", "Without filters"), 5), clrSilver);
-      int en = EnabledMask();
-      for(int t = 0; t < CF_COUNT; t++)
-         AddLine(lines, cols, n, StatLine(TypeName(t), t), (((en >> t) & 1) != 0) ? InpPanelText : clrGray);
-      AddLine(lines, cols, n, T("فیلترها: ", "Filters: ") + FilterList(), clrSilver);
-      AddLine(lines, cols, n, T("از ", "Since ") + TimeToString(g_stFrom, TIME_DATE) + "  |  TP " + DoubleToString(InpRR, 1) + "R"
-              + (InpPartial ? "  |  TP1 " + DoubleToString(InpTP1R, 1) + "R + BE" : "")
-              + T("  |  اسپرد ", "  |  spread ") + IntegerToString(SpreadPts()) + T(" پوینت، قطعی نیست", " pts, not proof"), clrSilver);
-     }
-   DrawBox("R", 1, lines, cols, g_showR ? n : 0);
-  }
 //+------------------------------------------------------------------+

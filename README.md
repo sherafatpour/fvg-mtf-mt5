@@ -8,7 +8,7 @@ FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher
 
 ## Features
 
-- **Trend per timeframe:** uses EMA 200 plus swing structure (HH/HL or LH/LL), on the trend, middle and entry timeframes.
+- **Trend per timeframe:** uses EMA 200 plus swing structure (HH/HL or LH/LL), on a higher timeframe (H4, panel only) and on the trend, middle and entry timeframes.
 - **FVG zones:** drawn on the FVG timeframe, with the 50% (CE) line and a state for each zone (untouched, touched, half filled, filled). There is a minimum gap size (ATR based), and gaps against the trend are faded.
 - **Entry confirmations:** checked on the entry timeframe after price taps an aligned FVG, on closed candles only. Each type can be switched on or off:
   - **FVG:** a 3-candle gap on the entry timeframe.
@@ -43,6 +43,7 @@ For Persian text, install the [Vazirmatn](https://github.com/rastikerdar/vazirma
 | Group | Input | Default | Meaning |
 |---|---|---|---|
 | Timeframes | Trend / FVG / Middle / Entry timeframe | H1 / H1 / M15 / M5 | Where trend, zones and confirmations are read |
+| Timeframes | Higher timeframe | H4 | Extra trend line in the panel only; it does not change the entry rules |
 | Trend | EMA period, swing strength, strict | 200, 3, false | Trend score |
 | FVG | Lookback, min gap (×ATR), max drawn | 300, 0.2, 15 | Zone detection |
 | Entry | Confirm FVG / CHoCH / Engulfing / Hammer | all on | Which confirmations count |

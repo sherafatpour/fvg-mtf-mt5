@@ -29,6 +29,7 @@ input group "Timeframes"
 input ENUM_TIMEFRAMES InpTrendTF = PERIOD_H1;   // Trend timeframe (direction)
 input ENUM_TIMEFRAMES InpFvgTF   = PERIOD_H1;   // FVG timeframe (zones)
 input ENUM_TIMEFRAMES InpMidTF   = PERIOD_M15;  // Middle timeframe (panel only)
+input ENUM_TIMEFRAMES InpHigherTF = PERIOD_H4;   // Higher timeframe (panel only)
 input ENUM_TIMEFRAMES InpEntryTF = PERIOD_M5;   // Entry timeframe (trigger)
 
 input group "Trend"
@@ -125,11 +126,11 @@ FVG             g_fvg[];
 int             g_nFvg = 0;
 MqlRates        g_e[];
 int             g_en = 0;
-ENUM_TIMEFRAMES g_tfs[3];
+ENUM_TIMEFRAMES g_tfs[4];   // 0 trend, 1 middle, 2 entry, 3 higher (panel only)
 ENUM_TIMEFRAMES g_fvgTF;
-int             g_hEMA[3];
+int             g_hEMA[4];
 int             g_hATR = INVALID_HANDLE;
-int             g_score[3];
+int             g_score[4];
 int             g_htfDir = 0;
 datetime        g_lastEntryBar = 0;
 datetime        g_lastFvgBar = 0;
@@ -281,9 +282,10 @@ int OnInit()
    g_tfs[0] = Tf(InpTrendTF);
    g_tfs[1] = Tf(InpMidTF);
    g_tfs[2] = Tf(InpEntryTF);
+   g_tfs[3] = Tf(InpHigherTF);
    g_fvgTF  = Tf(InpFvgTF);
 
-   for(int i = 0; i < 3; i++)
+   for(int i = 0; i < 4; i++)
      {
       g_score[i] = TREND_UNKNOWN;
       g_hEMA[i]  = iMA(_Symbol, g_tfs[i], InpEMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
@@ -316,7 +318,7 @@ void OnDeinit(const int reason)
    EventKillTimer();
    ChartSetInteger(0, CHART_MOUSE_SCROLL, true);
    ObjectsDeleteAll(0, PFX);
-   for(int i = 0; i < 3; i++)
+   for(int i = 0; i < 4; i++)
       if(g_hEMA[i] != INVALID_HANDLE)
          IndicatorRelease(g_hEMA[i]);
    if(g_hATR != INVALID_HANDLE)
@@ -975,7 +977,7 @@ int LatestSignal()
 
 bool FullUpdate()
   {
-   for(int i = 0; i < 3; i++)
+   for(int i = 0; i < 4; i++)
       g_score[i] = TrendScore(g_tfs[i], g_hEMA[i]);
    if(g_score[0] == TREND_UNKNOWN)
       return false;
@@ -1301,9 +1303,13 @@ void DrawPanel()
 
    if(InpPanelTrendOnly)
      {
-      for(int i = 0; i < 3; i++)
+      int ord[4] = {3, 0, 1, 2};          // highest timeframe first
+      for(int o = 0; o < 4; o++)
+        {
+         int i = ord[o];
          AddLine(lines, cols, n, T("روند ", "Trend ") + TfName(g_tfs[i]) + ":  " + TrendName(g_score[i]),
                  TrendColor(g_score[i]));
+        }
      }
    else
      {
@@ -1332,9 +1338,13 @@ void DrawPanel()
    AddLine(lines, cols, n, tmr, InpPanelText);
 
    //--- trends
-   for(int i = 0; i < 3; i++)
+   int ordF[4] = {3, 0, 1, 2};
+   for(int o = 0; o < 4; o++)
+     {
+      int i = ordF[o];
       AddLine(lines, cols, n, T("روند ", "Trend ") + TfName(g_tfs[i]) + ":  " + TrendName(g_score[i]),
               TrendColor(g_score[i]));
+     }
 
    int eDir = ScoreDir(g_score[2]);
    if(g_htfDir == 0)

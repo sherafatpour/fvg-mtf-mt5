@@ -10,6 +10,7 @@ FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher
 
 - **Trend per timeframe:** uses EMA 200 plus swing structure (HH/HL or LH/LL), on a higher timeframe (H4, panel only) and on the trend, middle and entry timeframes.
 - **FVG zones:** drawn on the FVG timeframe, with the 50% (CE) line and a state for each zone (untouched, touched, half filled, filled). There is a minimum gap size (ATR based), and gaps against the trend are faded.
+- **Higher-timeframe FVGs (H4):** drawn as dotted outlines with no fill, limited to the latest unfilled ones. An H1 FVG that lies inside a same-direction H4 FVG gets a `+H4` tag. An optional filter allows entries only from those zones.
 - **Entry confirmations:** checked on the entry timeframe after price taps an aligned FVG, on closed candles only. Each type can be switched on or off:
   - **FVG:** a 3-candle gap on the entry timeframe.
   - **CHoCH:** a close beyond the last swing high or low.
@@ -26,7 +27,7 @@ FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher
 - **Other display features:**
   - a candle countdown timer next to the live candle, with its own color, font and size
   - a trend panel in the top-right corner that can be dragged and remembers its position for each chart
-  - a **Trend** button in the bottom-left corner to show or hide the trend panel
+  - **Trend** and **H4 FVG** buttons in the bottom-left corner to show or hide the trend panel and the H4 zones
   - Persian or English panel text. Persian letters are shaped by the indicator itself, so they display correctly under Wine.
 - **Alerts:** popup, sound and push notifications when price enters an active FVG and when a confirmation fires.
 
@@ -43,6 +44,8 @@ For Persian text, install the [Vazirmatn](https://github.com/rastikerdar/vazirma
 | Group | Input | Default | Meaning |
 |---|---|---|---|
 | Timeframes | Trend / FVG / Middle / Entry timeframe | H1 / H1 / M15 / M5 | Where trend, zones and confirmations are read |
+| Higher-timeframe FVG | Show, timeframe, lookback, max drawn | on, H4, 200, 4 | Dotted H4 zones on the chart |
+| Higher-timeframe FVG | Entry only with H4 confluence | off | Signals only from H1 FVGs inside a same-direction H4 FVG |
 | Timeframes | Higher timeframe | H4 | Extra trend line in the panel only; it does not change the entry rules |
 | Trend | EMA period, swing strength, strict | 200, 3, false | Trend score |
 | FVG | Lookback, min gap (×ATR), max drawn | 300, 0.2, 15 | Zone detection |

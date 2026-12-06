@@ -46,6 +46,15 @@ input bool   InpOnlyAligned = true;   // Only FVGs in trend direction are active
 input bool   InpShowFilled  = false;  // Draw filled FVGs (faded)
 input bool   InpShowCE      = true;   // Draw 50% (CE) line
 
+input group "Higher-timeframe FVG"
+input bool   InpShowHtfFvg  = true;        // Draw higher-timeframe FVGs (toggle with on-chart button)
+input ENUM_TIMEFRAMES InpHtfFvgTF = PERIOD_H4; // Higher FVG timeframe
+input int    InpHtfLookback = 200;         // Bars to scan on higher FVG timeframe
+input int    InpHtfMax      = 4;           // Max unfilled higher FVGs to draw
+input color  InpHtfBullColor = clrSeaGreen;  // Higher bullish FVG color
+input color  InpHtfBearColor = clrIndianRed; // Higher bearish FVG color
+input bool   InpRequireHtfConf = false;    // Entry only from FVGs inside a same-direction higher FVG
+
 input group "Entry"
 input bool   InpConfFVG         = true;  // Confirm: FVG on entry timeframe
 input bool   InpConfCHoCH       = true;  // Confirm: CHoCH (close beyond last swing)
@@ -111,6 +120,7 @@ struct FVG
    datetime          tFill;
    bool              aligned;  // FVG direction matched the trend when it formed
    bool              live;     // FVG direction matches the current trend
+   bool              htfConf;  // lies inside a same-direction higher-timeframe FVG
    bool              hasSig;
    int               sigType;  // main confirmation type (CF_*)
    int               sigMask;  // all confirmation types that fired on the signal bar
@@ -130,6 +140,21 @@ ENUM_TIMEFRAMES g_tfs[4];   // 0 trend, 1 middle, 2 entry, 3 higher (panel only)
 ENUM_TIMEFRAMES g_fvgTF;
 int             g_hEMA[4];
 int             g_hATR = INVALID_HANDLE;
+int             g_hATRh = INVALID_HANDLE;   // ATR on the higher FVG timeframe
+ENUM_TIMEFRAMES g_htfFvgTF;
+
+struct HFVG
+  {
+   int      dir;
+   double   top;
+   double   bottom;
+   datetime t0;
+   datetime formed;
+   int      state;      // 0 untouched, 1 touched, 2 half, 3 filled
+   datetime tFill;
+  };
+HFVG            g_hf[];
+int             g_nh = 0;
 int             g_score[4];
 int             g_htfDir = 0;
 datetime        g_lastEntryBar = 0;
@@ -296,6 +321,8 @@ int OnInit()
         }
      }
    g_hATR = iATR(_Symbol, g_fvgTF, InpATRPeriod);
+   g_htfFvgTF = Tf(InpHtfFvgTF);
+   g_hATRh = iATR(_Symbol, g_htfFvgTF, InpATRPeriod);
    if(g_hATR == INVALID_HANDLE)
      {
       Print("FVG MTF: cannot create ATR handle");
@@ -323,6 +350,8 @@ void OnDeinit(const int reason)
          IndicatorRelease(g_hEMA[i]);
    if(g_hATR != INVALID_HANDLE)
       IndicatorRelease(g_hATR);
+   if(g_hATRh != INVALID_HANDLE)
+      IndicatorRelease(g_hATRh);
    ChartRedraw();
   }
 
@@ -473,6 +502,72 @@ string StateName(const int st)
 //+------------------------------------------------------------------+
 //| FVG scan on FVG timeframe                                        |
 //+------------------------------------------------------------------+
+// higher-timeframe FVGs (kept with fill time so past confluence can be checked)
+void ScanHtfFVG()
+  {
+   g_nh = 0;
+   ArrayResize(g_hf, 0);
+   MqlRates r[];
+   ArraySetAsSeries(r, true);
+   int n = CopyRates(_Symbol, g_htfFvgTF, 0, InpHtfLookback + 3, r);
+   if(n < 5)
+      return;
+   double atr[];
+   ArraySetAsSeries(atr, true);
+   bool hasAtr = (g_hATRh != INVALID_HANDLE && CopyBuffer(g_hATRh, 0, 0, n, atr) == n);
+   int per = PeriodSeconds(g_htfFvgTF);
+   for(int i = 1; i + 2 < n; i++)
+     {
+      double minGap = (InpMinGapATR > 0 && hasAtr) ? atr[i + 1] * InpMinGapATR : 0.0;
+      int dir = 0;
+      double top = 0, bot = 0;
+      if(r[i].low > r[i + 2].high && r[i].low - r[i + 2].high >= minGap)
+        { dir = 1;  top = r[i].low;      bot = r[i + 2].high; }
+      else
+         if(r[i].high < r[i + 2].low && r[i + 2].low - r[i].high >= minGap)
+           { dir = -1; top = r[i + 2].low; bot = r[i].high; }
+      if(dir == 0)
+         continue;
+      HFVG h;
+      ZeroMemory(h);
+      h.dir = dir; h.top = top; h.bottom = bot;
+      h.t0 = r[i + 1].time; h.formed = r[i].time + per;
+      double mid = (top + bot) / 2.0;
+      for(int j = i - 1; j >= 0; j--)
+        {
+         if(dir == 1)
+           {
+            if(r[j].low <= bot) { h.state = 3; h.tFill = r[j].time; break; }
+            if(r[j].low <= mid) h.state = MathMax(h.state, 2);
+            else if(r[j].low <= top) h.state = MathMax(h.state, 1);
+           }
+         else
+           {
+            if(r[j].high >= top) { h.state = 3; h.tFill = r[j].time; break; }
+            if(r[j].high >= mid) h.state = MathMax(h.state, 2);
+            else if(r[j].high >= bot) h.state = MathMax(h.state, 1);
+           }
+        }
+      ArrayResize(g_hf, g_nh + 1, 32);
+      g_hf[g_nh++] = h;                     // newest first
+     }
+  }
+
+// FVG lies (at least partly) inside a same-direction higher FVG that existed and was unfilled when it formed
+bool HtfConfluence(const int dir, const double top, const double bottom, const datetime formed)
+  {
+   for(int i = 0; i < g_nh; i++)
+     {
+      if(g_hf[i].dir != dir || g_hf[i].formed > formed)
+         continue;
+      if(g_hf[i].tFill != 0 && g_hf[i].tFill <= formed)
+         continue;
+      if(bottom <= g_hf[i].top && top >= g_hf[i].bottom)
+         return true;
+     }
+   return false;
+  }
+
 bool ScanFVG()
   {
    g_nFvg = 0;
@@ -532,6 +627,7 @@ bool ScanFVG()
         }
       f.aligned = !InpOnlyAligned || dir == ScoreDir(TrendScoreAt(f.formed));
       f.live    = !InpOnlyAligned || dir == g_htfDir;
+      f.htfConf = HtfConfluence(dir, top, bot, f.formed);
 
       ArrayResize(g_fvg, g_nFvg + 1, 64);
       g_fvg[g_nFvg++] = f;                 // newest first
@@ -838,6 +934,8 @@ bool FindSignal(const FVG &f, const int mask, const bool useFilters, int &fired,
    tapTime = 0;
    if(mask == 0)
       return false;
+   if(useFilters && InpRequireHtfConf && !f.htfConf)
+      return false;
    int start = FirstAtOrAfter(f.formed);
    if(start < 1)
       return false;
@@ -990,6 +1088,7 @@ bool FullUpdate()
    if(!LoadTrendHistory())
       return false;
    LoadNews();
+   ScanHtfFVG();
    if(!ScanFVG())
       return false;
 
@@ -1150,11 +1249,43 @@ void DrawSignal(const int i, const FVG &f)
    DrawTxt(PFX + "Z_PL" + id, t2, f.tp,    " TP " + Px(f.tp) + " (1:" + DoubleToString(InpRR, 1) + ")", clrGreen, ANCHOR_LEFT);
   }
 
+// higher-timeframe FVGs: dotted outline only, so they do not cover the chart
+void DrawHtfZones(const datetime now)
+  {
+   if(!g_showH)
+      return;
+   string hn = TfName(g_htfFvgTF);
+   int perH = PeriodSeconds(g_htfFvgTF);
+   int drawn = 0;
+   for(int i = 0; i < g_nh && drawn < InpHtfMax; i++)
+     {
+      HFVG h = g_hf[i];
+      if(h.state == 3)
+         continue;
+      drawn++;
+      string id = IntegerToString(i);
+      color c = h.dir == 1 ? InpHtfBullColor : InpHtfBearColor;
+      datetime t2 = now + perH * 2;
+      string nm = PFX + "Z_H" + id;
+      ObjectCreate(0, nm, OBJ_RECTANGLE, 0, h.t0, h.top, t2, h.bottom);
+      ObjectSetInteger(0, nm, OBJPROP_COLOR, c);
+      ObjectSetInteger(0, nm, OBJPROP_FILL, false);
+      ObjectSetInteger(0, nm, OBJPROP_BACK, false);
+      ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_DOT);
+      ObjectSetInteger(0, nm, OBJPROP_WIDTH, 1);
+      ObjectSetString(0, nm, OBJPROP_TOOLTIP, hn + " FVG " + DirName(h.dir) + " | " + Px(h.bottom) + " - " + Px(h.top) + " | " + StateName(h.state));
+      ObjCommon(nm);
+      DrawTxt(PFX + "Z_HT" + id, t2, h.dir == 1 ? h.top : h.bottom,
+              " " + hn + " FVG" + (h.dir == 1 ? " ▲" : " ▼"), c, h.dir == 1 ? ANCHOR_LEFT_LOWER : ANCHOR_LEFT_UPPER);
+     }
+  }
+
 void DrawZones()
   {
    ObjectsDeleteAll(0, PFX + "Z_");
    datetime now = TimeTradeServer();
    int per = PeriodSeconds(g_fvgTF);
+   DrawHtfZones(now);
    int unf = 0;
    string tfn = TfName(g_fvgTF);
 
@@ -1197,7 +1328,7 @@ void DrawZones()
          if(InpShowCE && !filled)
             DrawSeg(PFX + "Z_C" + id, f.t0, (f.top + f.bottom) / 2.0, t2, base, STYLE_DOT, 1, "CE 50% " + Px((f.top + f.bottom) / 2.0));
          DrawTxt(PFX + "Z_T" + id, f.t0, f.dir == 1 ? f.bottom : f.top,
-                 tfn + " FVG" + (f.dir == 1 ? " ▲" : " ▼"), base,
+                 tfn + " FVG" + (f.dir == 1 ? " ▲" : " ▼") + (f.htfConf ? " +" + TfName(g_htfFvgTF) : ""), base,
                  f.dir == 1 ? ANCHOR_LEFT_UPPER : ANCHOR_LEFT_LOWER);
         }
       if(f.hasSig && f.sigTime >= sigCut)
@@ -1470,16 +1601,18 @@ string PosKey(const int b, const string xy)
    return "FVGMTF_" + IntegerToString(ChartID()) + "_B" + IntegerToString(b) + "v2" + xy;
   }
 
-bool g_showL = true, g_showR = true;
+bool g_showL = true, g_showR = true, g_showH = true;
 
 string ShowKey(const int b) { return "FVGMTF_" + IntegerToString(ChartID()) + "_SHOW" + IntegerToString(b); }
 
 void LoadShowState()
   {
    g_showL = InpShowTrendBox;
+   g_showH = InpShowHtfFvg;
    if(!InpShowButtons)
       return;                              // without buttons the inputs decide
    if(GlobalVariableCheck(ShowKey(0))) g_showL = GlobalVariableGet(ShowKey(0)) != 0;
+   if(GlobalVariableCheck(ShowKey(2))) g_showH = GlobalVariableGet(ShowKey(2)) != 0;
   }
 
 void DrawButton(const string nm, const int x, const string txt, const bool on)
@@ -1512,6 +1645,7 @@ void DrawButtons()
       return;
      }
    DrawButton(PFX + "BTN_L", 10, T("روند", "Trend"), g_showL);
+   DrawButton(PFX + "BTN_H", 86, TfName(g_htfFvgTF) + " FVG", g_showH);
   }
 
 void LoadPositions()
@@ -1613,6 +1747,16 @@ void DrawBox(const string id, const int b, string &lines[], color &cols[], const
 // mouse dragging of the boxes (press inside a box, move, release)
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
   {
+   if(id == CHARTEVENT_OBJECT_CLICK && sparam == PFX + "BTN_H")
+     {
+      g_showH = !g_showH;
+      GlobalVariableSet(ShowKey(2), g_showH ? 1 : 0);
+      if(g_ready)
+         DrawZones();
+      DrawPanel();
+      ChartRedraw();
+      return;
+     }
    if(id == CHARTEVENT_OBJECT_CLICK && (sparam == PFX + "BTN_L" || sparam == PFX + "BTN_R"))
      {
       int b = (sparam == PFX + "BTN_L") ? 0 : 1;

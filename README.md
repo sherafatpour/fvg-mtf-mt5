@@ -24,6 +24,9 @@ FVG MTF is a MetaTrader 5 indicator. It finds Fair Value Gaps (FVGs) on a higher
   - discount/premium
   - price must reach the 50% line (CE)
   - maximum SL size
+  - liquidity sweep: price must take out the last entry-timeframe swing before a confirmation counts (optional)
+- **Entry on retest (optional):** after a confirmation, a limit entry waits for a pullback into the confirmation leg (default 50%) instead of entering at the candle close.
+- **Inducement (IDM) marks:** a swing low with an unfilled bullish FVG below it, or a swing high with a bearish FVG above it, is labelled `IDM` (`IDM ✓` once swept). In SMC these weak swings hold liquidity.
 - **Other display features:**
   - a candle countdown timer next to the live candle, with its own color, font and size
   - a trend panel in the top-right corner that can be dragged and remembers its position for each chart
@@ -56,6 +59,9 @@ For Persian text, install the [Vazirmatn](https://github.com/rastikerdar/vazirma
 | Strategy filters | Discount/premium, range bars | on, 50 | Buy in the lower half of the range, sell in the upper half |
 | Strategy filters | Require CE 50% | off | Price must reach the FVG midline first |
 | Strategy filters | Max SL points | 0 (off) | Skip trades with a stop that is too wide |
+| Strategy filters | Require liquidity sweep, lookback | off, 40 | A prior entry-TF swing must be taken out first |
+| Strategy filters | Entry on retest, depth, wait bars | off, 0.5, 24 | Limit entry inside the confirmation leg |
+| FVG | Show IDM, IDM bars, color | on, 30, orange | Mark inducement swings |
 | Display | Show trend panel, on-chart button, language | on, on, English | What is shown |
 
 ## Strategy (version 1)

@@ -45,6 +45,9 @@ input int    InpMaxFvg      = 15;     // Max unfilled FVGs to draw
 input bool   InpOnlyAligned = true;   // Only FVGs in trend direction are active
 input bool   InpShowFilled  = false;  // Draw filled FVGs (faded)
 input bool   InpShowCE      = true;   // Draw 50% (CE) line
+input bool   InpShowIdm     = true;   // Mark inducement (IDM) swings: unfilled FVG just beyond a swing
+input int    InpIdmBars     = 30;     // FVG must have formed within N bars before the swing
+input color  InpIdmColor    = clrDarkOrange; // IDM label color
 
 input group "Higher-timeframe FVG"
 input bool   InpShowHtfFvg  = true;        // Draw higher-timeframe FVGs (toggle with on-chart button)
@@ -80,6 +83,11 @@ input string InpNewsCurrency = "USD";    // News currency
 input bool   InpUsePD       = true;      // Buy in discount / sell in premium
 input int    InpPDBars      = 50;        // Range bars for discount/premium (FVG timeframe)
 input bool   InpRequireCE   = false;     // Price must reach the FVG 50% line first
+input bool   InpRequireSweep = false;    // Price must sweep a prior entry-TF swing (liquidity) before confirming
+input int    InpSweepLookback = 40;      // Bars before the tap to look for that swing
+input bool   InpEntryOnRetest = false;   // Enter on a pullback into the confirmation leg, not at its close
+input double InpRetestLevel = 0.5;       // Retest depth into the leg (0.5 = 50%)
+input int    InpRetestBars  = 24;        // Entry-TF bars to wait for the retest
 input int    InpMaxSLPts    = 0;         // Max SL distance in points (0 = off)
 
 input group "Alerts"
@@ -951,6 +959,21 @@ bool FindSignal(const FVG &f, const int mask, const bool useFilters, int &fired,
    double buf = InpSLBufferPts * _Point;
    double mid = (f.top + f.bottom) / 2.0;
    double ext = (f.dir == 1) ? g_e[tap].low : g_e[tap].high;
+
+   // liquidity: the most recent entry-TF swing low (buy) / high (sell) before the tap
+   double sweepLvl = 0;
+   bool   needSweep = useFilters && InpRequireSweep;
+   if(needSweep)
+     {
+      int L = InpEntrySwing;
+      for(int j = tap + L + 1; j <= tap + InpSweepLookback && j < g_en - L; j++)
+        {
+         if(f.dir == 1 && IsSwingLowE(j, L))   { sweepLvl = g_e[j].low;  break; }
+         if(f.dir == -1 && IsSwingHighE(j, L)) { sweepLvl = g_e[j].high; break; }
+        }
+      if(sweepLvl == 0)
+         return false;                     // no liquidity level to sweep
+     }
    for(int k = tap; k >= 1; k--)           // closed bars only
      {
       if(f.dir == 1)
@@ -967,6 +990,8 @@ bool FindSignal(const FVG &f, const int mask, const bool useFilters, int &fired,
         }
       if(useFilters && InpRequireCE && ((f.dir == 1 && ext > mid) || (f.dir == -1 && ext < mid)))
          continue;                         // price has not reached the 50% line yet
+      if(needSweep && ((f.dir == 1 && ext >= sweepLvl) || (f.dir == -1 && ext <= sweepLvl)))
+         continue;                         // liquidity not taken yet
 
       int m = 0;
       if((((mask >> CF_FVG) & 1) != 0)    && k + 2 <= tap && IsEntryFVG(k, f.dir))   m |= 1 << CF_FVG;
@@ -977,6 +1002,20 @@ bool FindSignal(const FVG &f, const int mask, const bool useFilters, int &fired,
          continue;
 
       double e = g_e[k].close, s, t;
+      int    fillBar = k;
+      if(InpEntryOnRetest)
+        {
+         // limit order inside the confirmation leg (from the extreme to this bar's high/low)
+         double legEnd = (f.dir == 1) ? g_e[k].high : g_e[k].low;
+         double lim = legEnd - f.dir * InpRetestLevel * MathAbs(legEnd - ext);
+         fillBar = -1;
+         for(int j = k - 1; j >= 1 && j >= k - InpRetestBars; j--)
+            if((f.dir == 1 && g_e[j].low <= lim) || (f.dir == -1 && g_e[j].high >= lim))
+              { fillBar = j; break; }
+         if(fillBar < 0)
+            continue;                      // no retest in time: setup skipped
+         e = lim;
+        }
       if(f.dir == 1)
         {
          s = MathMin(ext, f.bottom) - buf;
@@ -989,10 +1028,10 @@ bool FindSignal(const FVG &f, const int mask, const bool useFilters, int &fired,
          if(s <= e) continue;
          t = e - InpRR * (s - e);
         }
-      if(useFilters && FilterReject(f, g_e[k].time, e, s) != "")
+      if(useFilters && FilterReject(f, g_e[fillBar].time, e, s) != "")
          continue;
       fired = m;
-      sigTime = g_e[k].time;
+      sigTime = g_e[fillBar].time;
       entry = e;
       sl = s;
       tp = t;
@@ -1280,6 +1319,50 @@ void DrawHtfZones(const datetime now)
      }
   }
 
+// Inducement (SMC): a swing low with an unfilled bullish FVG below it (or a swing high with a
+// bearish FVG above it) is a weak swing; its stops are liquidity that price tends to take.
+void DrawIdm()
+  {
+   if(!InpShowIdm || g_fn < 10)
+      return;
+   int L = InpSwingLen;
+   int per = PeriodSeconds(g_fvgTF);
+   int marks = 0;
+   for(int j = L + 1; j < g_fn - L && j < 200 && marks < 15; j++)
+     {
+      int side = 0;
+      if(IsSwingLow(g_fr, j, L, g_fn))       side = 1;
+      else if(IsSwingHigh(g_fr, j, L, g_fn)) side = -1;
+      if(side == 0)
+         continue;
+      double lvl = side == 1 ? g_fr[j].low : g_fr[j].high;
+      datetime ts = g_fr[j].time;
+      bool idm = false;
+      for(int i = 0; i < g_nFvg && !idm; i++)
+        {
+         FVG v = g_fvg[i];
+         if(v.dir != side || v.formed > ts || v.formed < ts - (long)InpIdmBars * per)
+            continue;
+         if(v.tFill != 0 && v.tFill <= ts)
+            continue;
+         if((side == 1 && v.top < lvl) || (side == -1 && v.bottom > lvl))
+            idm = true;
+        }
+      if(!idm)
+         continue;
+      bool swept = false;
+      for(int k = j - 1; k >= 0 && !swept; k--)
+         swept = side == 1 ? g_fr[k].low < lvl : g_fr[k].high > lvl;
+      marks++;
+      string nm = PFX + "Z_I" + IntegerToString(j);
+      DrawTxt(nm, ts, lvl, swept ? "IDM ✓" : "IDM", swept ? Blend(InpIdmColor, 0.5) : InpIdmColor,
+              side == 1 ? ANCHOR_UPPER : ANCHOR_LOWER);
+      ObjectSetString(0, nm, OBJPROP_TOOLTIP, T("القا (Inducement): زیر/بالای این سوینگ FVG پرنشده است؛ حد ضررهای آن نقدینگی است",
+                      "Inducement: unfilled FVG beyond this swing; its stops are liquidity")
+                      + (swept ? T(" | هانت شده", " | swept") : ""));
+     }
+  }
+
 void DrawZones()
   {
    ObjectsDeleteAll(0, PFX + "Z_");
@@ -1334,6 +1417,7 @@ void DrawZones()
       if(f.hasSig && f.sigTime >= sigCut)
          DrawSignal(i, f);
      }
+   DrawIdm();
    //--- recreate the panel afterwards so it is drawn on top of chart objects
    ObjectsDeleteAll(0, PFX + "PNL_");
   }

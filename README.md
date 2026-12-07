@@ -21,9 +21,10 @@ The first input, **Mode**, decides what you see.
 - **Trend panel** (top right, draggable) has four trend lines and one status line. The status line reads, for example, "No trade: H1 trend unclear", "In H1 FVG: wait for M5 confirmation", or "BUY 4210.50 SL … TP …".
 - **H1 FVG zones** in the trend direction. A `+H4` tag means the zone sits inside a same-direction H4 FVG.
 - **H4 FVGs** are drawn as dotted outlines only.
+- **Order blocks (ICT/SMC)** on two timeframes you choose (default M15 and H1). A bullish OB is the last bearish candle before an up move that closes above the previous swing high, and by default the move must leave an FVG. A bearish OB is the mirror. Broken blocks are removed, and touched ones are faded and marked ✓. Off in Simple mode, on in SMC mode, and toggled by the **OB** button.
 - **One signal** with an arrow and Entry / SL / TP / TP1 lines. It disappears once SL or TP is hit.
 - **Candle timer** next to the live candle.
-- **Buttons** in the bottom-left corner: **Trend** shows or hides the panel, **H4 FVG** shows or hides the H4 zones.
+- **Buttons** in the bottom-left corner: **Trend** shows or hides the panel, **H4 FVG** shows or hides the H4 zones, **OB** shows or hides order blocks.
 - **Alerts** (popup or phone push) when a signal fires.
 
 ## How a signal is built
@@ -42,7 +43,7 @@ The first input, **Mode**, decides what you see.
 |---|---|
 | 1. Main | Mode, the five timeframes, R:R, partial close, alerts, language, colors |
 | 2. Display | Candle timer, fonts, panel colors, buttons |
-| 3. Advanced | Each confirmation, sweep, retest, Asia, IDM, CE line, zone and signal counts (Custom mode) |
+| 3. Advanced | Each confirmation, sweep, retest, Asia, IDM, CE line, zone and signal counts (Custom mode); order blocks on/off and their two timeframes |
 | 4. Filters | Trend alignment, discount/premium, session hours, news, CE, H4 confluence, Asia sweep, max SL |
 | 5. Tuning | EMA, swing sizes, lookbacks, ATR, buffers and other fine settings |
 

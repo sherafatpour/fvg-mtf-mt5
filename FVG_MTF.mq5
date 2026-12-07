@@ -77,6 +77,12 @@ input int    InpMaxFvg      = 4;                 // Max FVG zones to draw
 input int    InpMaxSignals  = 1;                 // Signals to draw (latest N)
 input bool   InpOnlyOpenSignal = true;           // Hide a signal once it hit SL or TP
 input bool   InpHideInactive = true;             // Hide FVGs against the current trend
+input bool   InpShowOB      = true;              // Order blocks (ICT/SMC) - also toggled by the OB button
+input bool   InpOb1On       = true;              // Order blocks: timeframe 1 on
+input ENUM_TIMEFRAMES InpObTF1 = PERIOD_M15;     // Order blocks: timeframe 1
+input bool   InpOb2On       = true;              // Order blocks: timeframe 2 on
+input ENUM_TIMEFRAMES InpObTF2 = PERIOD_H1;      // Order blocks: timeframe 2
+input bool   InpObOnlyAligned = false;           // Order blocks: only in the H1 trend direction
 
 input group "4. Filters"
 input bool   InpOnlyAligned = true;              // Only FVGs in trend direction are tradeable
@@ -123,11 +129,19 @@ input color  InpAsiaColor   = clrSlateBlue;      // Asia box color
 input bool   InpAlertSound  = true;              // Alert: sound (when popup is off)
 input bool   InpAlertTouch  = false;             // Alert: price enters an active FVG
 input color  InpFilledColor = C'160,160,160';    // Filled FVG color
+input int    InpObLookback  = 300;               // Order blocks: bars to scan per timeframe
+input int    InpObBreakBars = 10;                // Order blocks: bars allowed for the break of structure
+input bool   InpObNeedFVG   = true;              // Order blocks: the move must leave an FVG (displacement)
+input bool   InpObUseBody   = false;             // Order blocks: zone = candle body (off = full candle)
+input int    InpObMax       = 3;                 // Order blocks: max zones per timeframe
+input color  InpObBullColor = C'66,135,245';     // Bullish order block color
+input color  InpObBearColor = C'186,104,200';    // Bearish order block color
 
 //--- effective settings (set from Mode in ApplyMode)
 bool   g_cFVG, g_cCHoCH, g_cEngulf, g_cHammer, g_cFU;
 bool   g_cSweep, g_cRetest, g_cAsia, g_cIdm, g_cCE, g_cOnlyOpen, g_cHideInactive;
 int    g_cMaxFvg, g_cMaxSignals;
+bool   g_cOB;
 
 void ApplyMode()
   {
@@ -138,6 +152,7 @@ void ApplyMode()
    g_cAsia = InpShowAsia; g_cIdm = InpShowIdm; g_cCE = InpShowCE;
    g_cMaxFvg = InpMaxFvg; g_cMaxSignals = InpMaxSignals;
    g_cOnlyOpen = InpOnlyOpenSignal; g_cHideInactive = InpHideInactive;
+   g_cOB = InpShowOB;
    if(InpMode == MODE_CUSTOM)
       return;
    // shared by Simple and SMC
@@ -148,11 +163,13 @@ void ApplyMode()
      {
       g_cFU = false; g_cRetest = false;
       g_cAsia = false; g_cIdm = false; g_cCE = false;
+      g_cOB = false;
      }
    else                                   // SMC (Borna course checklist)
      {
       g_cFU = true; g_cRetest = true;
       g_cAsia = true; g_cIdm = true; g_cCE = true;
+      g_cOB = true;
      }
   }
 
@@ -551,6 +568,130 @@ string StateName(const int st)
 //+------------------------------------------------------------------+
 //| FVG scan on FVG timeframe                                        |
 //+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| Order blocks (ICT / SMC)                                         |
+//| Bullish OB: the last bearish candle before an up move that       |
+//| closes above the previous swing high (break of structure),       |
+//| optionally leaving an FVG. Bearish OB is the mirror.             |
+//| Mitigated = price came back into it; broken = closed through it. |
+//+------------------------------------------------------------------+
+struct OBZ
+  {
+   int             dir;
+   double          top;
+   double          bottom;
+   datetime        t0;
+   bool            mitigated;
+   ENUM_TIMEFRAMES tf;
+  };
+OBZ  g_ob[];
+int  g_nob = 0;
+
+void ScanObTF(const ENUM_TIMEFRAMES tf)
+  {
+   MqlRates r[];
+   ArraySetAsSeries(r, true);
+   int n = CopyRates(_Symbol, tf, 0, InpObLookback + 60, r);
+   if(n < 50)
+      return;
+   int L = InpSwingLen;
+   int found[2] = {0, 0};                 // per direction, newest first
+   for(int i = 2; i < n - 50 && (found[0] < InpObMax || found[1] < InpObMax); i++)
+     {
+      for(int dir = 1; dir >= -1; dir -= 2)
+        {
+         int slot = dir == 1 ? 0 : 1;
+         if(found[slot] >= InpObMax)
+            continue;
+         bool opp  = dir == 1 ? r[i].close < r[i].open : r[i].close > r[i].open;
+         bool next = dir == 1 ? r[i - 1].close > r[i - 1].open : r[i - 1].close < r[i - 1].open;
+         if(!opp || !next)
+            continue;                     // must be the last opposite candle before the move
+         //--- structure level: the latest swing high (bull) / low (bear) before the OB
+         double lvl = 0;
+         for(int j = i + 1; j < i + 50 && j < n - L; j++)
+           {
+            if(dir == 1 && IsSwingHigh(r, j, L, n)) { lvl = r[j].high; break; }
+            if(dir == -1 && IsSwingLow(r, j, L, n)) { lvl = r[j].low;  break; }
+           }
+         if(lvl == 0)
+            continue;
+         //--- break of structure by a close within InpObBreakBars
+         int kb = -1;
+         for(int k = i - 1; k >= 1 && k >= i - InpObBreakBars; k--)
+            if((dir == 1 && r[k].close > lvl) || (dir == -1 && r[k].close < lvl))
+              { kb = k; break; }
+         if(kb < 0)
+            continue;
+         //--- displacement: an FVG inside the move
+         if(InpObNeedFVG)
+           {
+            bool gap = false;
+            for(int m = i; m - 2 >= kb - 1 && m - 2 >= 0 && !gap; m--)
+               gap = dir == 1 ? r[m - 2].low > r[m].high : r[m - 2].high < r[m].low;
+            if(!gap)
+               continue;
+           }
+         double top = InpObUseBody ? MathMax(r[i].open, r[i].close) : r[i].high;
+         double bot = InpObUseBody ? MathMin(r[i].open, r[i].close) : r[i].low;
+         //--- state after the break: broken (closed through) or mitigated (touched)
+         bool broken = false, mitig = false;
+         for(int k = kb - 1; k >= 0 && !broken; k--)
+           {
+            if(dir == 1)
+              {
+               if(r[k].close < bot) broken = true;
+               else if(r[k].low <= top) mitig = true;
+              }
+            else
+              {
+               if(r[k].close > top) broken = true;
+               else if(r[k].high >= bot) mitig = true;
+              }
+           }
+         if(broken)
+            continue;
+         if(InpObOnlyAligned && g_htfDir != 0 && dir != g_htfDir)
+            continue;
+         OBZ o;
+         o.dir = dir; o.top = top; o.bottom = bot; o.t0 = r[i].time; o.mitigated = mitig; o.tf = tf;
+         ArrayResize(g_ob, g_nob + 1, 16);
+         g_ob[g_nob++] = o;
+         found[slot]++;
+        }
+     }
+  }
+
+void ScanOrderBlocks()
+  {
+   g_nob = 0;
+   ArrayResize(g_ob, 0);
+   if(InpOb1On)
+      ScanObTF(Tf(InpObTF1));
+   if(InpOb2On && Tf(InpObTF2) != Tf(InpObTF1))
+      ScanObTF(Tf(InpObTF2));
+  }
+
+void DrawOrderBlocks(const datetime now)
+  {
+   if(!g_showOB)
+      return;
+   for(int i = 0; i < g_nob; i++)
+     {
+      OBZ o = g_ob[i];
+      color base = o.dir == 1 ? InpObBullColor : InpObBearColor;
+      string id = IntegerToString(i);
+      string tn = TfName(o.tf);
+      datetime t2 = now + PeriodSeconds(o.tf) * 3;
+      string tip = tn + " order block " + DirName(o.dir) + " | " + Px(o.bottom) + " - " + Px(o.top)
+                   + (o.mitigated ? T(" | میتیگیت شده", " | mitigated") : T(" | دست‌نخورده", " | fresh"));
+      DrawRect(PFX + "Z_OB" + id, o.t0, o.top, t2, o.bottom, Blend(base, o.mitigated ? 0.85 : 0.65), tip);
+      DrawTxt(PFX + "Z_OBT" + id, o.t0, o.dir == 1 ? o.bottom : o.top,
+              tn + " OB" + (o.dir == 1 ? " ▲" : " ▼") + (o.mitigated ? " ✓" : ""), base,
+              o.dir == 1 ? ANCHOR_LEFT_UPPER : ANCHOR_LEFT_LOWER);
+     }
+  }
+
 // higher-timeframe FVGs (kept with fill time so past confluence can be checked)
 void ScanHtfFVG()
   {
@@ -1235,6 +1376,7 @@ bool FullUpdate()
       return false;
    LoadNews();
    ScanHtfFVG();
+   ScanOrderBlocks();
    if(!ScanFVG())
       return false;
 
@@ -1569,6 +1711,7 @@ void DrawZones()
      }
    DrawIdm();
    DrawAsia();
+   DrawOrderBlocks(now);
    //--- recreate the panel afterwards so it is drawn on top of chart objects
    ObjectsDeleteAll(0, PFX + "PNL_");
   }
@@ -1727,7 +1870,7 @@ string PosKey(const int b, const string xy)
    return "FVGMTF_" + IntegerToString(ChartID()) + "_B" + IntegerToString(b) + "v2" + xy;
   }
 
-bool g_showL = true, g_showR = true, g_showH = true;
+bool g_showL = true, g_showR = true, g_showH = true, g_showOB = true;
 
 string ShowKey(const int b) { return "FVGMTF_" + IntegerToString(ChartID()) + "_SHOW" + IntegerToString(b); }
 
@@ -1735,10 +1878,12 @@ void LoadShowState()
   {
    g_showL = InpShowTrendBox;
    g_showH = InpShowHtfFvg;
+   g_showOB = g_cOB;
    if(!InpShowButtons)
       return;                              // without buttons the inputs decide
    if(GlobalVariableCheck(ShowKey(0))) g_showL = GlobalVariableGet(ShowKey(0)) != 0;
    if(GlobalVariableCheck(ShowKey(2))) g_showH = GlobalVariableGet(ShowKey(2)) != 0;
+   if(GlobalVariableCheck(ShowKey(3))) g_showOB = GlobalVariableGet(ShowKey(3)) != 0;
   }
 
 void DrawButton(const string nm, const int x, const string txt, const bool on)
@@ -1772,6 +1917,7 @@ void DrawButtons()
      }
    DrawButton(PFX + "BTN_L", 10, T("روند", "Trend"), g_showL);
    DrawButton(PFX + "BTN_H", 86, TfName(g_htfFvgTF) + " FVG", g_showH);
+   DrawButton(PFX + "BTN_O", 162, "OB", g_showOB);
   }
 
 void LoadPositions()
@@ -1873,6 +2019,16 @@ void DrawBox(const string id, const int b, string &lines[], color &cols[], const
 // mouse dragging of the boxes (press inside a box, move, release)
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
   {
+   if(id == CHARTEVENT_OBJECT_CLICK && sparam == PFX + "BTN_O")
+     {
+      g_showOB = !g_showOB;
+      GlobalVariableSet(ShowKey(3), g_showOB ? 1 : 0);
+      if(g_ready)
+         DrawZones();
+      DrawPanel();
+      ChartRedraw();
+      return;
+     }
    if(id == CHARTEVENT_OBJECT_CLICK && sparam == PFX + "BTN_H")
      {
       g_showH = !g_showH;

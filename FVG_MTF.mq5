@@ -25,96 +25,136 @@ enum ENUM_LANG
    LANG_EN = 1  // English
   };
 
-input group "Timeframes"
-input ENUM_TIMEFRAMES InpTrendTF = PERIOD_H1;   // Trend timeframe (direction)
-input ENUM_TIMEFRAMES InpFvgTF   = PERIOD_H1;   // FVG timeframe (zones)
-input ENUM_TIMEFRAMES InpMidTF   = PERIOD_M15;  // Middle timeframe (panel only)
-input ENUM_TIMEFRAMES InpHigherTF = PERIOD_H4;   // Higher timeframe (panel only)
-input ENUM_TIMEFRAMES InpEntryTF = PERIOD_M5;   // Entry timeframe (trigger)
+enum ENUM_MODE
+  {
+   MODE_SIMPLE = 0, // Simple: trend, FVG zones, one clean signal
+   MODE_SMC    = 1, // SMC (Borna): + sweep, retest entry, FU candle, Asia, IDM
+   MODE_CUSTOM = 2  // Custom: use every setting under "Advanced"
+  };
 
-input group "Trend"
-input int    InpEMAPeriod   = 200;    // EMA period
-input int    InpSwingLen    = 3;      // Swing strength for structure (bars each side)
-input bool   InpStrictTrend = false;  // Strict: EMA and structure must both agree
+input group "1. Main"
+input ENUM_MODE       InpMode     = MODE_SIMPLE;  // Mode
+input ENUM_TIMEFRAMES InpHigherTF = PERIOD_H4;    // Higher timeframe (panel + dotted zones)
+input ENUM_TIMEFRAMES InpTrendTF  = PERIOD_H1;    // Trend timeframe (direction)
+input ENUM_TIMEFRAMES InpFvgTF    = PERIOD_H1;    // FVG timeframe (zones)
+input ENUM_TIMEFRAMES InpMidTF    = PERIOD_M15;   // Middle timeframe (panel only)
+input ENUM_TIMEFRAMES InpEntryTF  = PERIOD_M5;    // Entry timeframe (confirmation)
+input double InpRR          = 2.0;               // Reward:Risk for TP
+input bool   InpPartial     = true;              // Close half at TP1 (1R) and move SL to entry
+input bool   InpAlertPopup  = true;              // Alert: popup
+input bool   InpAlertPush   = false;             // Alert: push notification to phone
+input ENUM_LANG InpLang     = LANG_EN;           // Panel language
+input color  InpBullColor   = C'38,166,154';     // Bullish color
+input color  InpBearColor   = C'239,83,80';      // Bearish color
 
-input group "FVG"
-input int    InpFvgLookback = 300;    // Bars to scan on FVG timeframe
-input double InpMinGapATR   = 0.20;   // Minimum gap size as fraction of ATR (0 = off)
-input int    InpATRPeriod   = 14;     // ATR period
-input int    InpMaxFvg      = 15;     // Max unfilled FVGs to draw
-input bool   InpOnlyAligned = true;   // Only FVGs in trend direction are active
-input bool   InpShowFilled  = false;  // Draw filled FVGs (faded)
-input bool   InpShowCE      = true;   // Draw 50% (CE) line
-input bool   InpShowIdm     = true;   // Mark inducement (IDM) swings: unfilled FVG just beyond a swing
-input int    InpIdmBars     = 30;     // FVG must have formed within N bars before the swing
-input color  InpIdmColor    = clrDarkOrange; // IDM label color
+input group "2. Display"
+input bool   InpCandleTimer = true;              // Candle timer next to the live candle
+input color  InpTimerColor  = clrDodgerBlue;     // Candle timer color
+input int    InpTimerFontSize = 11;              // Candle timer font size
+input string InpTimerFont   = "Vazirmatn";       // Candle timer font
+input string InpFont        = "Vazirmatn";       // Panel font
+input int    InpFontSize    = 10;                // Panel font size
+input color  InpPanelBg     = C'25,25,35';       // Panel background
+input color  InpPanelText   = clrWhite;          // Panel text
+input bool   InpShowTrendBox = true;             // Show trend panel (toggle with on-chart button)
+input bool   InpShowButtons = true;              // On-chart buttons (Trend, H4 FVG)
+input bool   InpRememberPos = true;              // Remember dragged panel position
+input int    InpPanelX      = 10;                // Panel margin X
+input int    InpPanelY      = 25;                // Panel margin Y
 
-input group "Higher-timeframe FVG"
-input bool   InpShowHtfFvg  = true;        // Draw higher-timeframe FVGs (toggle with on-chart button)
-input ENUM_TIMEFRAMES InpHtfFvgTF = PERIOD_H4; // Higher FVG timeframe
-input int    InpHtfLookback = 200;         // Bars to scan on higher FVG timeframe
-input int    InpHtfMax      = 4;           // Max unfilled higher FVGs to draw
-input color  InpHtfBullColor = clrSeaGreen;  // Higher bullish FVG color
-input color  InpHtfBearColor = clrIndianRed; // Higher bearish FVG color
-input bool   InpRequireHtfConf = false;    // Entry only from FVGs inside a same-direction higher FVG
+input group "3. Advanced (used in Custom mode)"
+input bool   InpConfCHoCH   = true;              // Confirm: CHoCH (close beyond last swing)
+input bool   InpConfEngulf  = true;              // Confirm: engulfing candle
+input bool   InpConfFU      = false;             // Confirm: FU candle (wick sweeps a swing, closes back)
+input bool   InpConfHammer  = false;             // Confirm: hammer/shooting star + close beyond it
+input bool   InpConfFVG     = false;             // Confirm: FVG on entry timeframe
+input bool   InpRequireSweep = true;             // Price must sweep a prior entry-TF swing first
+input bool   InpEntryOnRetest = false;           // Enter on a pullback into the confirmation leg
+input bool   InpShowAsia    = false;             // Draw Asia session range
+input bool   InpShowIdm     = false;             // Mark inducement (IDM) swings
+input bool   InpShowCE      = false;             // Draw FVG 50% (CE) line
+input int    InpMaxFvg      = 4;                 // Max FVG zones to draw
+input int    InpMaxSignals  = 1;                 // Signals to draw (latest N)
+input bool   InpOnlyOpenSignal = true;           // Hide a signal once it hit SL or TP
+input bool   InpHideInactive = true;             // Hide FVGs against the current trend
 
-input group "Entry"
-input bool   InpConfFVG         = true;  // Confirm: FVG on entry timeframe
-input bool   InpConfCHoCH       = true;  // Confirm: CHoCH (close beyond last swing)
-input bool   InpConfEngulf      = true;  // Confirm: engulfing candle
-input bool   InpConfHammer      = true;  // Confirm: hammer/shooting star + close beyond it
-input double InpHammerRatio     = 2.0;   // Hammer: min wick / body ratio
-input int    InpEntrySwing      = 2;     // Swing strength for CHoCH on entry timeframe
-input int    InpEntryBars       = 6000;  // Bars to load on entry timeframe
-input double InpRR              = 2.0;   // Reward:Risk for TP
-input int    InpSLBufferPts     = 30;    // SL buffer beyond the FVG (points)
-input int    InpSignalExtend    = 24;    // Entry/SL/TP line length (entry bars)
-input int    InpMaxSignals      = 3;     // Signals to draw (latest N, 0 = none)
-input bool   InpPartial         = true;  // Close half at TP1 and move SL to entry
-input double InpTP1R            = 1.0;   // TP1 distance in R
+input group "4. Filters"
+input bool   InpOnlyAligned = true;              // Only FVGs in trend direction are tradeable
+input bool   InpUsePD       = true;              // Buy in discount / sell in premium
+input bool   InpUseSession  = true;              // Session filter (server time hours)
+input int    InpSessStart   = 9;                 // Session start hour (server time)
+input int    InpSessEnd     = 21;                // Session end hour (server time)
+input bool   InpUseNews     = true;              // Skip signals near high-impact news
+input int    InpNewsMins    = 30;                // Minutes before/after news
+input string InpNewsCurrency = "USD";            // News currency
+input bool   InpRequireCE   = false;             // Price must reach the FVG 50% line first
+input bool   InpRequireHtfConf = false;          // Only FVGs inside a same-direction higher FVG
+input bool   InpRequireAsiaSweep = false;        // Only after today's Asia low (buy) / high (sell) was swept
+input int    InpMaxSLPts    = 0;                 // Max SL distance in points (0 = off)
 
-input group "Strategy filters"
-input bool   InpUseSession  = true;      // Session filter (server time hours)
-input int    InpSessStart   = 9;         // Session start hour (server time)
-input int    InpSessEnd     = 21;        // Session end hour (server time)
-input bool   InpUseNews     = true;      // Skip signals near high-impact news
-input int    InpNewsMins    = 30;        // Minutes before/after news
-input string InpNewsCurrency = "USD";    // News currency
-input bool   InpUsePD       = true;      // Buy in discount / sell in premium
-input int    InpPDBars      = 50;        // Range bars for discount/premium (FVG timeframe)
-input bool   InpRequireCE   = false;     // Price must reach the FVG 50% line first
-input bool   InpRequireSweep = false;    // Price must sweep a prior entry-TF swing (liquidity) before confirming
-input int    InpSweepLookback = 40;      // Bars before the tap to look for that swing
-input bool   InpEntryOnRetest = false;   // Enter on a pullback into the confirmation leg, not at its close
-input double InpRetestLevel = 0.5;       // Retest depth into the leg (0.5 = 50%)
-input int    InpRetestBars  = 24;        // Entry-TF bars to wait for the retest
-input int    InpMaxSLPts    = 0;         // Max SL distance in points (0 = off)
+input group "5. Tuning"
+input int    InpEMAPeriod   = 200;               // Trend EMA period
+input int    InpSwingLen    = 3;                 // Swing strength for structure (bars each side)
+input bool   InpStrictTrend = false;             // Strict trend: EMA and structure must agree
+input int    InpFvgLookback = 300;               // Bars to scan on FVG timeframe
+input double InpMinGapATR   = 0.20;              // Minimum gap size as fraction of ATR (0 = off)
+input int    InpATRPeriod   = 14;                // ATR period
+input bool   InpShowFilled  = false;             // Draw filled FVGs (faded)
+input int    InpEntrySwing  = 2;                 // Swing strength for CHoCH / sweep on entry TF
+input int    InpEntryBars   = 6000;              // Bars to load on entry timeframe
+input int    InpSLBufferPts = 30;                // SL buffer beyond the FVG (points)
+input double InpTP1R        = 1.0;               // TP1 distance in R
+input int    InpSignalExtend = 24;               // Entry/SL/TP line length (entry bars)
+input double InpHammerRatio = 2.0;               // Hammer: min wick / body ratio
+input double InpRetestLevel = 0.5;               // Retest depth into the confirmation leg
+input int    InpRetestBars  = 24;                // Entry-TF bars to wait for the retest
+input int    InpPDBars      = 50;                // Range bars for discount/premium (FVG TF)
+input int    InpIdmBars     = 30;                // IDM: FVG formed within N bars before the swing
+input color  InpIdmColor    = clrDarkOrange;     // IDM label color
+input bool   InpShowHtfFvg  = true;              // Draw higher-timeframe FVGs
+input int    InpHtfLookback = 200;               // Bars to scan on higher timeframe
+input int    InpHtfMax      = 3;                 // Max higher-timeframe FVGs to draw
+input color  InpHtfBullColor = clrSeaGreen;      // Higher bullish FVG color
+input color  InpHtfBearColor = clrIndianRed;     // Higher bearish FVG color
+input int    InpAsiaStart   = 2;                 // Asia start hour (server time)
+input int    InpAsiaEnd     = 9;                 // Asia end hour (server time)
+input int    InpAsiaDays    = 3;                 // Asia days to draw
+input color  InpAsiaColor   = clrSlateBlue;      // Asia box color
+input bool   InpAlertSound  = true;              // Alert: sound (when popup is off)
+input bool   InpAlertTouch  = false;             // Alert: price enters an active FVG
+input color  InpFilledColor = C'160,160,160';    // Filled FVG color
 
-input group "Alerts"
-input bool   InpAlertPopup = true;   // Popup alert
-input bool   InpAlertSound = true;   // Sound (when popup is off)
-input bool   InpAlertPush  = false;  // Push notification to phone
-input bool   InpAlertTouch = true;   // Alert when price enters an active FVG
+//--- effective settings (set from Mode in ApplyMode)
+bool   g_cFVG, g_cCHoCH, g_cEngulf, g_cHammer, g_cFU;
+bool   g_cSweep, g_cRetest, g_cAsia, g_cIdm, g_cCE, g_cOnlyOpen, g_cHideInactive;
+int    g_cMaxFvg, g_cMaxSignals;
 
-input group "Display"
-input bool   InpPanelTrendOnly = true;  // Panel shows trends only
-input bool   InpRememberPos = true;     // Remember dragged panel positions
-input bool   InpShowTrendBox = true;    // Show trend panel (toggle with on-chart button)
-input bool   InpShowButtons = true;     // On-chart button to show/hide the trend panel
-input bool   InpCandleTimer = true;     // Candle timer next to the live candle
-input color  InpTimerColor  = clrDodgerBlue; // Candle timer color
-input int    InpTimerFontSize = 11;     // Candle timer font size
-input string InpTimerFont   = "Vazirmatn"; // Candle timer font
-input ENUM_LANG InpLang     = LANG_EN;  // Panel language
-input string InpFont        = "Vazirmatn"; // Font
-input int    InpFontSize    = 10;       // Font size
-input int    InpPanelX      = 10;       // Panel X
-input int    InpPanelY      = 25;       // Panel Y
-input color  InpBullColor   = C'38,166,154';  // Bullish color
-input color  InpBearColor   = C'239,83,80';   // Bearish color
-input color  InpFilledColor = C'160,160,160'; // Filled FVG color
-input color  InpPanelBg     = C'25,25,35';    // Panel background
-input color  InpPanelText   = clrWhite;       // Panel text
+void ApplyMode()
+  {
+   // Custom: everything from the inputs
+   g_cFVG = InpConfFVG; g_cCHoCH = InpConfCHoCH; g_cEngulf = InpConfEngulf;
+   g_cHammer = InpConfHammer; g_cFU = InpConfFU;
+   g_cSweep = InpRequireSweep; g_cRetest = InpEntryOnRetest;
+   g_cAsia = InpShowAsia; g_cIdm = InpShowIdm; g_cCE = InpShowCE;
+   g_cMaxFvg = InpMaxFvg; g_cMaxSignals = InpMaxSignals;
+   g_cOnlyOpen = InpOnlyOpenSignal; g_cHideInactive = InpHideInactive;
+   if(InpMode == MODE_CUSTOM)
+      return;
+   // shared by Simple and SMC
+   g_cFVG = false; g_cHammer = false; g_cCHoCH = true; g_cEngulf = true;
+   g_cSweep = true;
+   g_cMaxFvg = 4; g_cMaxSignals = 1; g_cOnlyOpen = true; g_cHideInactive = true;
+   if(InpMode == MODE_SIMPLE)
+     {
+      g_cFU = false; g_cRetest = false;
+      g_cAsia = false; g_cIdm = false; g_cCE = false;
+     }
+   else                                   // SMC (Borna course checklist)
+     {
+      g_cFU = true; g_cRetest = true;
+      g_cAsia = true; g_cIdm = true; g_cCE = true;
+     }
+  }
 
 //--- types
 struct FVG
@@ -312,6 +352,7 @@ color Blend(const color c, const double k)
 //+------------------------------------------------------------------+
 int OnInit()
   {
+   ApplyMode();
    g_tfs[0] = Tf(InpTrendTF);
    g_tfs[1] = Tf(InpMidTF);
    g_tfs[2] = Tf(InpEntryTF);
@@ -329,7 +370,7 @@ int OnInit()
         }
      }
    g_hATR = iATR(_Symbol, g_fvgTF, InpATRPeriod);
-   g_htfFvgTF = Tf(InpHtfFvgTF);
+   g_htfFvgTF = Tf(InpHigherTF);
    g_hATRh = iATR(_Symbol, g_htfFvgTF, InpATRPeriod);
    if(g_hATR == INVALID_HANDLE)
      {
@@ -713,7 +754,8 @@ bool IsChoch(const int k, const int dir, const int tap)
 #define CF_CHOCH  1
 #define CF_ENGULF 2
 #define CF_HAMMER 3
-#define CF_COUNT  4
+#define CF_FU     4
+#define CF_COUNT  5
 
 string TypeName(const int t)
   {
@@ -723,6 +765,7 @@ string TypeName(const int t)
       case CF_CHOCH:  return "CHoCH";
       case CF_ENGULF: return T("انگالفینگ", "Engulfing");
       case CF_HAMMER: return T("همر + تأیید", "Hammer + confirm");
+      case CF_FU:     return T("FU کندل", "FU candle");
      }
    return "?";
   }
@@ -739,10 +782,11 @@ string MaskNames(const int mask)
 int EnabledMask()
   {
    int m = 0;
-   if(InpConfFVG)    m |= 1 << CF_FVG;
-   if(InpConfCHoCH)  m |= 1 << CF_CHOCH;
-   if(InpConfEngulf) m |= 1 << CF_ENGULF;
-   if(InpConfHammer) m |= 1 << CF_HAMMER;
+   if(g_cFVG)    m |= 1 << CF_FVG;
+   if(g_cCHoCH)  m |= 1 << CF_CHOCH;
+   if(g_cEngulf) m |= 1 << CF_ENGULF;
+   if(g_cHammer) m |= 1 << CF_HAMMER;
+   if(g_cFU)     m |= 1 << CF_FU;
    return m;
   }
 
@@ -775,6 +819,28 @@ bool IsHammerBar(const int h, const int dir)
   }
 
 // bar k closes beyond a hammer at k+1
+// FU candle (SMC): the wick takes out the latest swing low (buy) / high (sell)
+// and the candle closes back on the other side, with the wick at least half the range
+bool IsFU(const int k, const int dir)
+  {
+   int L = InpEntrySwing;
+   double lvl = 0;
+   for(int j = k + L + 1; j <= k + 40 && j < g_en - L; j++)
+     {
+      if(dir == 1 && IsSwingLowE(j, L))   { lvl = g_e[j].low;  break; }
+      if(dir == -1 && IsSwingHighE(j, L)) { lvl = g_e[j].high; break; }
+     }
+   if(lvl == 0)
+      return false;
+   MqlRates c = g_e[k];
+   double range = c.high - c.low;
+   if(range <= 0)
+      return false;
+   if(dir == 1)
+      return c.low < lvl && c.close > lvl && (MathMin(c.open, c.close) - c.low) >= 0.5 * range;
+   return c.high > lvl && c.close < lvl && (c.high - MathMax(c.open, c.close)) >= 0.5 * range;
+  }
+
 bool IsHammerConf(const int k, const int dir)
   {
    if(!IsHammerBar(k + 1, dir))
@@ -925,12 +991,49 @@ bool InDiscountPremium(const int dir, const double price, const datetime t)
   }
 
 // which filter rejected a signal at time t (empty = passed)
+// Asia range of the server day that contains t, from entry-TF bars
+bool AsiaRange(const datetime t, double &hi, double &lo, datetime &ts, datetime &te)
+  {
+   datetime day0 = t - (t % 86400);
+   ts = day0 + InpAsiaStart * 3600;
+   te = day0 + InpAsiaEnd * 3600;
+   if(te <= ts)
+      return false;
+   int k = FirstAtOrAfter(ts);
+   if(k < 0)
+      return false;
+   hi = -DBL_MAX; lo = DBL_MAX;
+   int n = 0;
+   for(int j = k; j >= 0 && g_e[j].time < te; j--)
+     {
+      hi = MathMax(hi, g_e[j].high);
+      lo = MathMin(lo, g_e[j].low);
+      n++;
+     }
+   return n > 0;
+  }
+
+// was today's Asia low (dir 1) / high (dir -1) taken out after the session and before t?
+bool AsiaSwept(const int dir, const datetime t)
+  {
+   double hi, lo;
+   datetime ts, te;
+   if(!AsiaRange(t, hi, lo, ts, te) || t <= te)
+      return false;
+   int k = FirstAtOrAfter(te);
+   for(int j = k; j >= 0 && k >= 0 && g_e[j].time < t; j--)
+      if((dir == 1 && g_e[j].low < lo) || (dir == -1 && g_e[j].high > hi))
+         return true;
+   return false;
+  }
+
 string FilterReject(const FVG &f, const datetime t, const double e, const double s)
   {
    if(InpUseSession && !InSession(t))                 return "session";
    if(InpUseNews && NearNews(t))                      return "news";
    if(InpUsePD && !InDiscountPremium(f.dir, e, t))    return "pd";
    if(InpMaxSLPts > 0 && MathAbs(e - s) / _Point > InpMaxSLPts) return "sl";
+   if(InpRequireAsiaSweep && !AsiaSwept(f.dir, t))  return "asia";
    return "";
   }
 
@@ -960,20 +1063,12 @@ bool FindSignal(const FVG &f, const int mask, const bool useFilters, int &fired,
    double mid = (f.top + f.bottom) / 2.0;
    double ext = (f.dir == 1) ? g_e[tap].low : g_e[tap].high;
 
-   // liquidity: the most recent entry-TF swing low (buy) / high (sell) before the tap
-   double sweepLvl = 0;
-   bool   needSweep = useFilters && InpRequireSweep;
-   if(needSweep)
-     {
-      int L = InpEntrySwing;
-      for(int j = tap + L + 1; j <= tap + InpSweepLookback && j < g_en - L; j++)
-        {
-         if(f.dir == 1 && IsSwingLowE(j, L))   { sweepLvl = g_e[j].low;  break; }
-         if(f.dir == -1 && IsSwingHighE(j, L)) { sweepLvl = g_e[j].high; break; }
-        }
-      if(sweepLvl == 0)
-         return false;                     // no liquidity level to sweep
-     }
+   // liquidity (Borna sequence): after the tap price builds a swing low (buy) / high (sell)
+   // inside the zone, then takes it out; only then a confirmation counts
+   bool   needSweep = useFilters && g_cSweep;
+   double liq = 0;
+   bool   swept = false;
+   int    Ls = InpEntrySwing;
    for(int k = tap; k >= 1; k--)           // closed bars only
      {
       if(f.dir == 1)
@@ -990,20 +1085,32 @@ bool FindSignal(const FVG &f, const int mask, const bool useFilters, int &fired,
         }
       if(useFilters && InpRequireCE && ((f.dir == 1 && ext > mid) || (f.dir == -1 && ext < mid)))
          continue;                         // price has not reached the 50% line yet
-      if(needSweep && ((f.dir == 1 && ext >= sweepLvl) || (f.dir == -1 && ext <= sweepLvl)))
-         continue;                         // liquidity not taken yet
+      if(needSweep)
+        {
+         if(liq != 0 && ((f.dir == 1 && g_e[k].low < liq) || (f.dir == -1 && g_e[k].high > liq)))
+            swept = true;
+         int j = k + Ls;                   // swing confirmed by this bar
+         if(j <= tap && j + Ls < g_en)
+           {
+            if(f.dir == 1 && IsSwingLowE(j, Ls))   liq = g_e[j].low;
+            if(f.dir == -1 && IsSwingHighE(j, Ls)) liq = g_e[j].high;
+           }
+         if(!swept)
+            continue;                      // liquidity not built and taken yet
+        }
 
       int m = 0;
       if((((mask >> CF_FVG) & 1) != 0)    && k + 2 <= tap && IsEntryFVG(k, f.dir))   m |= 1 << CF_FVG;
       if((((mask >> CF_CHOCH) & 1) != 0)  && IsChoch(k, f.dir, tap))                 m |= 1 << CF_CHOCH;
       if((((mask >> CF_ENGULF) & 1) != 0) && k + 1 <= tap && IsEngulf(k, f.dir))     m |= 1 << CF_ENGULF;
       if((((mask >> CF_HAMMER) & 1) != 0) && k + 1 <= tap && IsHammerConf(k, f.dir)) m |= 1 << CF_HAMMER;
+      if((((mask >> CF_FU) & 1) != 0)     && IsFU(k, f.dir))                         m |= 1 << CF_FU;
       if(m == 0)
          continue;
 
       double e = g_e[k].close, s, t;
       int    fillBar = k;
-      if(InpEntryOnRetest)
+      if(g_cRetest)
         {
          // limit order inside the confirmation leg (from the extreme to this bar's high/low)
          double legEnd = (f.dir == 1) ? g_e[k].high : g_e[k].low;
@@ -1319,11 +1426,48 @@ void DrawHtfZones(const datetime now)
      }
   }
 
+// Asia session boxes for the last few days, with high/low lines to day end and sweep marks
+void DrawAsia()
+  {
+   if(!g_cAsia || g_en < 10)
+      return;
+   datetime now = g_e[0].time;
+   for(int d = 0; d < InpAsiaDays; d++)
+     {
+      datetime t = now - (datetime)d * 86400;
+      double hi, lo;
+      datetime ts, te;
+      if(!AsiaRange(t, hi, lo, ts, te) || ts > now)
+         continue;
+      string id = IntegerToString(d);
+      string nm = PFX + "Z_ASB" + id;
+      ObjectCreate(0, nm, OBJ_RECTANGLE, 0, ts, hi, MathMin(te, now), lo);
+      ObjectSetInteger(0, nm, OBJPROP_COLOR, Blend(InpAsiaColor, 0.8));
+      ObjectSetInteger(0, nm, OBJPROP_FILL, true);
+      ObjectSetInteger(0, nm, OBJPROP_BACK, true);
+      ObjectSetString(0, nm, OBJPROP_TOOLTIP, "Asia " + Px(lo) + " - " + Px(hi));
+      ObjCommon(nm);
+      datetime dayEnd = ts - InpAsiaStart * 3600 + 86400;
+      datetime t2 = MathMin(dayEnd, now + PeriodSeconds(g_tfs[2]) * 10);
+      bool sh = false, sl = false;
+      int k = FirstAtOrAfter(te);
+      for(int j = k; k >= 0 && j >= 0 && g_e[j].time < dayEnd; j--)
+        {
+         if(g_e[j].high > hi) sh = true;
+         if(g_e[j].low < lo)  sl = true;
+        }
+      DrawSeg(PFX + "Z_ASH" + id, ts, hi, t2, InpAsiaColor, STYLE_DASH, 1, "Asia high " + Px(hi));
+      DrawSeg(PFX + "Z_ASL" + id, ts, lo, t2, InpAsiaColor, STYLE_DASH, 1, "Asia low " + Px(lo));
+      DrawTxt(PFX + "Z_ASHT" + id, ts, hi, "Asia H" + (sh ? " ✓" : ""), InpAsiaColor, ANCHOR_LEFT_LOWER);
+      DrawTxt(PFX + "Z_ASLT" + id, ts, lo, "Asia L" + (sl ? " ✓" : ""), InpAsiaColor, ANCHOR_LEFT_UPPER);
+     }
+  }
+
 // Inducement (SMC): a swing low with an unfilled bullish FVG below it (or a swing high with a
 // bearish FVG above it) is a weak swing; its stops are liquidity that price tends to take.
 void DrawIdm()
   {
-   if(!InpShowIdm || g_fn < 10)
+   if(!g_cIdm || g_fn < 10)
       return;
    int L = InpSwingLen;
    int per = PeriodSeconds(g_fvgTF);
@@ -1374,7 +1518,7 @@ void DrawZones()
 
    //--- time of the N-th latest signal: older ones are not drawn
    datetime sigCut = D'3000.01.01';
-   if(InpMaxSignals > 0)
+   if(g_cMaxSignals > 0)
      {
       datetime st[];
       int ns = 0;
@@ -1387,7 +1531,7 @@ void DrawZones()
       if(ns > 0)
         {
          ArraySort(st);                       // ascending
-         sigCut = st[MathMax(0, ns - InpMaxSignals)];
+         sigCut = st[MathMax(0, ns - g_cMaxSignals)];
         }
      }
 
@@ -1395,7 +1539,9 @@ void DrawZones()
      {
       FVG f = g_fvg[i];
       bool filled = (f.state == 3);
-      bool draw = filled ? InpShowFilled : (unf < InpMaxFvg);
+      bool draw = filled ? InpShowFilled : (unf < g_cMaxFvg);
+      if(!filled && g_cHideInactive && !f.live)
+         draw = false;
       if(draw)
         {
          if(!filled)
@@ -1408,16 +1554,21 @@ void DrawZones()
                       + " | " + StateName(f.state)
                       + (f.live ? "" : T(" | خلاف روند (غیرفعال)", " | against trend (inactive)"));
          DrawRect(PFX + "Z_B" + id, f.t0, f.top, t2, f.bottom, c, tip);
-         if(InpShowCE && !filled)
+         if(g_cCE && !filled)
             DrawSeg(PFX + "Z_C" + id, f.t0, (f.top + f.bottom) / 2.0, t2, base, STYLE_DOT, 1, "CE 50% " + Px((f.top + f.bottom) / 2.0));
          DrawTxt(PFX + "Z_T" + id, f.t0, f.dir == 1 ? f.bottom : f.top,
                  tfn + " FVG" + (f.dir == 1 ? " ▲" : " ▼") + (f.htfConf ? " +" + TfName(g_htfFvgTF) : ""), base,
                  f.dir == 1 ? ANCHOR_LEFT_UPPER : ANCHOR_LEFT_LOWER);
         }
       if(f.hasSig && f.sigTime >= sigCut)
-         DrawSignal(i, f);
+        {
+         int since = 0;
+         if(!g_cOnlyOpen || SigOutcome(f, since) == 0)
+            DrawSignal(i, f);
+        }
      }
    DrawIdm();
+   DrawAsia();
    //--- recreate the panel afterwards so it is drawn on top of chart objects
    ObjectsDeleteAll(0, PFX + "PNL_");
   }
@@ -1516,162 +1667,53 @@ void DrawPanel()
    string hName = TfName(g_tfs[0]);
    double bid   = SymbolInfoDouble(_Symbol, SYMBOL_BID);
 
-   if(InpPanelTrendOnly)
-     {
-      int ord[4] = {3, 0, 1, 2};          // highest timeframe first
-      for(int o = 0; o < 4; o++)
-        {
-         int i = ord[o];
-         AddLine(lines, cols, n, T("روند ", "Trend ") + TfName(g_tfs[i]) + ":  " + TrendName(g_score[i]),
-                 TrendColor(g_score[i]));
-        }
-     }
-   else
-     {
-   AddLine(lines, cols, n, "FVG MTF  |  " + _Symbol + "  |  " + T("فقط شرایط را نشان می‌دهد، معامله نمی‌کند", "Shows conditions only, never trades"), clrGold);
-
-   //--- timers (unique timeframes)
-   ENUM_TIMEFRAMES tl[4];
-   int nt = 0;
-   ENUM_TIMEFRAMES cand[4];
-   cand[0] = (ENUM_TIMEFRAMES)_Period;
-   cand[1] = g_tfs[2];
-   cand[2] = g_tfs[1];
-   cand[3] = g_fvgTF;
-   for(int i = 0; i < 4; i++)
-     {
-      bool dup = false;
-      for(int j = 0; j < nt; j++)
-         if(tl[j] == cand[i])
-            dup = true;
-      if(!dup)
-         tl[nt++] = cand[i];
-     }
-   string tmr = T("تایمر بسته شدن کندل", "Candle closes in") + ":  ";
-   for(int i = 0; i < nt; i++)
-      tmr += TfName(tl[i]) + " " + Rem(tl[i]) + (i < nt - 1 ? "   |   " : "");
-   AddLine(lines, cols, n, tmr, InpPanelText);
-
-   //--- trends
-   int ordF[4] = {3, 0, 1, 2};
+   //--- trends, highest timeframe first
+   int ord[4] = {3, 0, 1, 2};
    for(int o = 0; o < 4; o++)
      {
-      int i = ordF[o];
-      AddLine(lines, cols, n, T("روند ", "Trend ") + TfName(g_tfs[i]) + ":  " + TrendName(g_score[i]),
-              TrendColor(g_score[i]));
+      int i = ord[o];
+      AddLine(lines, cols, n, TfName(g_tfs[i]) + ":  " + TrendName(g_score[i]), TrendColor(g_score[i]));
      }
 
-   int eDir = ScoreDir(g_score[2]);
-   if(g_htfDir == 0)
-      AddLine(lines, cols, n, T("هم‌جهتی: روند ", "Alignment: ") + hName + T(" مشخص نیست", " trend unclear"), clrSilver);
-   else
-      if(eDir == g_htfDir)
-         AddLine(lines, cols, n, T("هم‌جهتی: ", "Alignment: ") + eName + T(" با ", " agrees with ") + hName + T(" هم‌جهت است", ""), clrLimeGreen);
-      else
-         AddLine(lines, cols, n, T("هم‌جهتی: ", "Alignment: ") + eName + T(" خلاف ", " against ") + hName + T(" است (پولبک یا تغییر روند)", " (pullback or reversal)"), clrOrange);
-
-   //--- nearest active FVG
+   //--- one status line: what the rules say now
+   string st;
+   color  sc = clrSilver;
+   int li = LatestSignal();
+   int since = 0;
+   bool open = li >= 0 && SigOutcome(g_fvg[li], since) == 0 && since <= InpSignalExtend;
+   int inside = InsideIndex();
    int near = -1;
    double best = DBL_MAX;
    for(int i = 0; i < g_nFvg; i++)
      {
-      FVG f = g_fvg[i];
-      if(!f.live || f.state == 3)
+      if(!g_fvg[i].live || g_fvg[i].state == 3)
          continue;
-      double d;
-      if(bid <= f.top && bid >= f.bottom)
-         d = 0;
-      else
-         d = (bid > f.top) ? bid - f.top : f.bottom - bid;
-      if(d < best)
-        { best = d; near = i; }
+      double d = (bid > g_fvg[i].top) ? bid - g_fvg[i].top : (bid < g_fvg[i].bottom ? g_fvg[i].bottom - bid : 0);
+      if(d < best) { best = d; near = i; }
      }
-   if(near >= 0)
-     {
-      FVG f = g_fvg[near];
-      string dist = best == 0 ? T("قیمت داخل ناحیه است", "price is inside")
-                              : T("فاصله ", "distance ") + DoubleToString(best / _Point, 0) + T(" پوینت", " pts");
-      AddLine(lines, cols, n, T("نزدیک‌ترین FVG فعال ", "Nearest active FVG ") + fName + ":  " + DirName(f.dir) + "  "
-              + Px(f.bottom) + " - " + Px(f.top) + "  |  " + dist + "  |  " + StateName(f.state),
-              f.dir == 1 ? InpBullColor : InpBearColor);
-     }
-   else
-      AddLine(lines, cols, n, T("FVG فعال هم‌جهت وجود ندارد", "No active aligned FVG"), clrSilver);
-
-   //--- last signal
-   int li = LatestSignal();
-   int outcome = 0, since = 0;
-   bool fresh = false;
-   if(li >= 0)
+   if(!g_ready)
+      st = T("در حال بارگذاری...", "Loading...");
+   else if(g_htfDir == 0)
+      st = T("بدون معامله: روند ", "No trade: ") + hName + T(" نامشخص", " trend unclear");
+   else if(open)
      {
       FVG f = g_fvg[li];
-      outcome = SigOutcome(f, since);
-      fresh = (outcome == 0 && since <= InpSignalExtend);
-      string res = outcome == 1 ? T("به TP رسید", "TP hit") : (outcome == -1 ? T("به SL خورد", "SL hit") : T("باز", "open"));
-      AddLine(lines, cols, n, T("آخرین سیگنال: ", "Last signal: ") + (f.dir == 1 ? "BUY " : "SELL ") + Px(f.entry)
-              + "  SL " + Px(f.sl) + "  TP " + Px(f.tp) + "  |  " + TimeToString(f.sigTime, TIME_DATE | TIME_MINUTES) + "  |  " + res,
-              InpPanelText);
+      st = (f.dir == 1 ? "BUY  " : "SELL  ") + Px(f.entry) + "   SL " + Px(f.sl) + "   TP " + Px(f.tp);
+      sc = f.dir == 1 ? InpBullColor : InpBearColor;
      }
-
-   //--- status (what the rules say now)
-   string st1, st2 = "";
-   color  sc = clrYellow;
-   int inside = InsideIndex();
-   if(!g_ready)
-     { st1 = T("در حال بارگذاری تاریخچه... چند ثانیه صبر کنید", "Loading history... please wait"); sc = clrSilver; }
+   else if(inside >= 0)
+     {
+      st = T("داخل FVG ", "In ") + fName + T("؛ منتظر تأیید ", " FVG: wait for ") + eName + T("", " confirmation");
+      sc = clrGold;
+     }
+   else if(near >= 0)
+      st = T("منتظر برگشت به FVG ", "Wait: ") + DoubleToString(best / _Point, 0) + T(" پوینت فاصله", " pts to ") + T("", fName + " FVG");
    else
-      if(g_htfDir == 0)
-        {
-         st1 = T("روند ", "Trend ") + hName + T(" خنثی/متناقض است.", " is neutral/mixed.");
-         st2 = T("طبق قانون هم‌جهتی: وارد نشو، منتظر روشن شدن روند بمان.", "Alignment rule: stay out until direction is clear.");
-         sc = clrSilver;
-        }
-      else
-         if(fresh)
-           {
-            FVG f = g_fvg[li];
-            st1 = SignalText(f);
-            st2 = T("ورود فقط اگر با برنامه‌ات جور است. حجم را طوری بگذار که ضرر تا SL درصد کمی از حساب باشد.",
-                    "Enter only if it fits your plan. Size so a stop-out is a small % of the account.");
-            sc = f.dir == 1 ? InpBullColor : InpBearColor;
-           }
-         else
-            if(inside >= 0)
-              {
-               FVG f = g_fvg[inside];
-               string conf = MaskNames(EnabledMask());
-               st1 = T("قیمت داخل FVG ", "Price is inside the ") + DirName(f.dir) + " " + fName + T(" است.", " FVG.");
-               st2 = T("منتظر تأیید ", "Wait for a ") + conf + " " + DirName(f.dir) + T(" در ", " on ") + eName
-                     + T(" روی کندل بسته‌شده. قبل از تأیید وارد نشو.", ", on a closed candle. No entry before confirmation.");
-              }
-            else
-               if(near >= 0)
-                 {
-                  st1 = T("منتظر بازگشت قیمت به FVG ", "Wait for price to return to the ") + DirName(g_fvg[near].dir) + " " + fName
-                        + T(" (", " FVG (") + DoubleToString(best / _Point, 0) + T(" پوینت فاصله).", " pts away).");
-                  st2 = T("تا قیمت به ناحیه نرسیده، شرایط ورود برقرار نیست.", "No entry condition until price reaches the zone.");
-                 }
-               else
-                 {
-                  st1 = T("FVG هم‌جهت با روند ", "No FVG in the ") + hName + T(" وجود ندارد.", " trend direction.");
-                  st2 = T("منتظر شکل‌گیری FVG جدید در ", "Wait for a new FVG on ") + fName + ".";
-                  sc = clrSilver;
-                 }
-   AddLine(lines, cols, n, T("وضعیت: ", "Status: ") + st1, sc);
-   if(st2 != "")
-      AddLine(lines, cols, n, "        " + st2, sc);
+      st = T("FVG هم‌جهت با روند نیست", "No FVG in trend direction");
+   AddLine(lines, cols, n, st, sc);
 
-   string conf = MaskNames(EnabledMask());
-   string ar = InpLang == LANG_FA ? "  ←  " : "  →  ";
-   AddLine(lines, cols, n, T("قانون: جهت ", "Rule: direction ") + hName + ar + "FVG " + fName + ar
-           + T("تأیید ", "confirm ") + conf + " " + eName + ar + "SL " + T("پشت FVG", "beyond FVG")
-           + ar + "TP 1:" + DoubleToString(InpRR, 1), clrSilver);
-     }
-
-   //--- layout
    DrawBox("L", 0, lines, cols, g_showL ? n : 0);
    DrawButtons();
-   ObjectsDeleteAll(0, PFX + "PNL_R_");   // signal/stats box removed
   }
 
 //--- draggable boxes: 0 = left (trends), 1 = right (signal + stats)
